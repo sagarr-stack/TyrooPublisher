@@ -1,0 +1,413 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(cuid())
+  name        String
+  email       String   @unique
+  password    String
+  role        String   @default("user")
+  designation String?
+  phone       String?
+  linkedin    String?
+  createdAt   DateTime @default(now())
+  status      Int      @default(1)
+
+  publishers       Publisher[]
+  campaigns        Campaign[]
+  briefs           Brief[]
+  momReports       MOMReport[]
+  emailLogs        EmailLog[]
+  pubOutreach      PublisherOutreach[]
+  createdTodos     Todo[]
+  todoAssignments  TodoAssignee[]
+  createdMeetings  MeetingMinutes[]
+  meetingAttendances MeetingAttendee[]
+  timesheetDays    TimesheetDay[]
+
+  @@map("users")
+}
+
+model Publisher {
+  id                    String   @id @default(cuid())
+  companyName           String
+  publisherContactName  String?
+  emailId               String
+  phoneNumber           String?
+  trackierName          String?
+  trackierId            String?
+  publisherNomenclature String?
+  createdById           String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  status                Int      @default(1)
+
+  createdBy  User            @relation(fields: [createdById], references: [id])
+  outreach   BriefOutreach[]
+  momReports MOMReport[]
+
+  @@map("publishers")
+}
+
+model Campaign {
+  id                    String   @id @default(cuid())
+  campaign              String
+  companyAdvertiserName String
+  clientContactName     String?
+  agencyDirect          String?
+  emailId               String?
+  phoneNumber           String?
+  trackierName          String?
+  trackierId            String?
+  reporting             String?
+  reportingFrequency    String?
+  billingCycle          String?
+  nomenclature          String?
+  createdById           String
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  status                Int      @default(1)
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@map("campaigns")
+}
+
+model Brief {
+  id                  String    @id @default(cuid())
+  client              String
+  salesPOC            String
+  campaign            String
+  agency              String?
+  briefDate           DateTime?
+  emailSubject        String?
+  model               String?
+  kpi                 String?
+  monthlyBudget       String?
+  duration            String?
+  channels            String?
+  targeting           String?
+  clientBrief         String?
+  publisherBrief      String?
+  publisherBriefSent  String?
+  feasibilityCheck    String?
+  briefRevertDate     DateTime?
+  planSharedDate      DateTime?
+  commentsPubTeam     String?
+  campaignStartedDate DateTime?
+  commentsSalesTeam   String?
+  briefStatus         String?
+  trackierIdIfLive    String?
+  trackerId           String?
+  createdById         String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  status              Int       @default(1)
+
+  createdBy User            @relation(fields: [createdById], references: [id])
+  outreach  BriefOutreach[]
+
+  @@map("briefs")
+}
+
+model BriefOutreach {
+  id                  String    @id @default(cuid())
+  briefId             String
+  publisherId         String
+  campaignBriefEmails String?
+  briefStage          String    @default("Check")
+  date                DateTime?
+  emailReachout       Boolean   @default(true)
+  emailStatus         String?
+  emailSuccess        Boolean?
+  callReachout        Boolean?
+  callStatus          String?
+  callSuccess         Boolean?
+  comments            String?
+  notConnectedReason  String?
+  rejectedReason      String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+  status              Int       @default(1)
+
+  brief     Brief     @relation(fields: [briefId], references: [id])
+  publisher Publisher @relation(fields: [publisherId], references: [id])
+
+  @@map("brief_outreach")
+}
+
+model MOMReport {
+  id              String   @id @default(cuid())
+  campaign        String
+  publisherId     String
+  model           String
+  gwp             Float?
+  percentage      Float?
+  budget          Float?
+  units           Float?
+  rpa             Float?
+  cpa             Float?
+  cost            Float?
+  margin          Float?
+  marginPct       Float?
+  ioStatus        String?
+  poStatus        String?
+  budgetSent      Boolean  @default(false)
+  liveStatus      Boolean  @default(false)
+  dailyDiscussion Boolean  @default(false)
+  remarks         String?
+  createdById     String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  status          Int      @default(1)
+
+  publisher Publisher @relation(fields: [publisherId], references: [id])
+  createdBy User      @relation(fields: [createdById], references: [id])
+
+  @@map("mom_reports")
+}
+
+model PublisherOutreach {
+  id           String    @id @default(cuid())
+  companyName  String
+  contactName  String?
+  emailId      String?
+  phoneNumber  String?
+  website      String?
+  vertical     String?
+  trafficType  String?
+  stage        String?
+  priority     String?
+  notes        String?
+  followUpDate DateTime?
+  lastContact  DateTime?
+  createdById  String
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  status       Int       @default(1)
+
+  createdBy User @relation(fields: [createdById], references: [id])
+
+  @@map("publisher_outreach")
+}
+
+model ClientReport {
+  id         String   @id @default(cuid())
+  clientName String
+  reportType String
+  fileName   String
+  period     String?
+  uploadedAt DateTime @default(now())
+  status     Int      @default(1)
+
+  @@map("client_reports")
+}
+
+model SalesPOC {
+  id        String   @id @default(cuid())
+  name      String
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@map("sales_pocs")
+}
+
+model BriefModel {
+  id        String   @id @default(cuid())
+  name      String
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@map("brief_models")
+}
+
+model EmailContact {
+  id          String   @id @default(cuid())
+  fullName    String
+  email       String
+  phone       String?
+  designation String?
+  department  String?
+  linkedin    String?
+  isDefault   Boolean  @default(false)
+  status      Int      @default(1)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@map("email_contacts")
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  name      String
+  category  String?
+  subject   String
+  body      String   @db.Text
+  isDefault Boolean  @default(false)
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("email_templates")
+}
+
+model Setting {
+  key       String   @id
+  value     String   @db.Text
+  updatedAt DateTime @updatedAt
+
+  @@map("settings")
+}
+
+model TrackierStat {
+  id            String   @id @default(cuid())
+  campaignId    String
+  campaignName  String   @default("")
+  publisherId   String
+  publisherName String   @default("")
+  clicks        Int      @default(0)
+  conversions   Int      @default(0)
+  revenue       Float    @default(0)
+  payout        Float    @default(0)
+  dateStart     String
+  dateEnd       String
+  syncedAt      DateTime @default(now())
+
+  @@index([campaignId])
+  @@index([publisherId])
+  @@map("trackier_stats")
+}
+
+model EmailLog {
+  id        String   @id @default(cuid())
+  sentById  String
+  sentTo    String
+  cc        String?
+  bcc       String?
+  subject   String
+  body      String   @db.Text
+  type      String?
+  relatedId String?
+  sentAt    DateTime @default(now())
+
+  sentBy User @relation(fields: [sentById], references: [id])
+
+  @@map("email_logs")
+}
+
+model Todo {
+  id          String    @id @default(cuid())
+  title       String
+  description String?   @db.Text
+  priority    String    @default("Medium")
+  status      String    @default("Open")
+  dueDate     DateTime?
+  createdById String
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deleted     Boolean   @default(false)
+
+  createdBy User           @relation(fields: [createdById], references: [id])
+  assignees  TodoAssignee[]
+
+  @@map("todos")
+}
+
+model TodoAssignee {
+  todoId String
+  userId String
+
+  todo Todo @relation(fields: [todoId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id])
+
+  @@id([todoId, userId])
+  @@map("todo_assignees")
+}
+
+model MeetingMinutes {
+  id          String   @id @default(cuid())
+  title       String
+  meetingDate DateTime
+  venue       String?
+  agenda       String?   @db.Text
+  notes        String?   @db.Text
+  actionItems  String?   @db.Text
+  nextSteps    String?   @db.Text
+  dueDate      DateTime?
+  followupDate DateTime?
+  finalStatus  String?
+  gridData     String?   @db.Text
+  createdById  String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  deleted     Boolean  @default(false)
+
+  createdBy User              @relation(fields: [createdById], references: [id])
+  attendees  MeetingAttendee[]
+
+  @@map("meeting_minutes")
+}
+
+model MeetingAttendee {
+  meetingId String
+  userId    String
+
+  meeting MeetingMinutes @relation(fields: [meetingId], references: [id], onDelete: Cascade)
+  user    User           @relation(fields: [userId], references: [id])
+
+  @@id([meetingId, userId])
+  @@map("meeting_attendees")
+}
+
+model TimesheetDay {
+  id        String   @id @default(cuid())
+  userId    String
+  workDate  DateTime
+  month     String
+  status    String   @default("Working")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user    User             @relation(fields: [userId], references: [id])
+  entries TimesheetEntry[]
+
+  @@unique([userId, workDate])
+  @@index([userId, month])
+  @@map("timesheet_days")
+}
+
+model TimesheetEntry {
+  id             String   @id @default(cuid())
+  dayId          String
+  accountName    String?
+  activity       String?
+  timeMinutes    Int      @default(0)
+  publisher      String?
+  publisherNames String?
+  notes          String?
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  day TimesheetDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
+
+  @@map("timesheet_entries")
+}
+
+model TimesheetDropdown {
+  id        String   @id @default(cuid())
+  type      String
+  value     String
+  sortOrder Int      @default(0)
+  status    Int      @default(1)
+  createdAt DateTime @default(now())
+
+  @@unique([type, value])
+  @@map("timesheet_dropdowns")
+}

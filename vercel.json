@@ -1,0 +1,5 @@
+{
+  "name": "tyroo-publisher-tracker",
+  "buildCommand": "npx prisma generate && npx prisma db push && next build",
+  "installCommand": "npm install --legacy-peer-deps"
+}

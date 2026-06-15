@@ -1,0 +1,16 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(curl --version)",
+      "Read(//Users/sagar/.local/share/mise/installs/**)",
+      "Read(//Users/sagar/.local/share/mise/**)",
+      "Read(//usr/local/**)",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(d.get\\('engines',{}\\)\\); print\\([k for k in d.get\\('scripts',{}\\).keys\\(\\)]\\)\")",
+      "Bash(find /usr /opt /home /Users/sagar -name \"node\" -type f 2>/dev/null | grep -v \".npm\" | head -10)",
+      "Read(//usr/**)",
+      "Read(//Users/sagar/.local/**)",
+      "Read(//Users/sagar/**)",
+      "Bash(python3 -m json.tool)"
+    ]
+  }
+}
