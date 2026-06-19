@@ -178,11 +178,14 @@ export async function POST(req: NextRequest) {
   }
 
   // ── Store campaign + publisher lists ─────────────────────────────────────
+  // JSON.parse(JSON.stringify(r)) produces a plain Prisma-compatible JsonValue
+  const toJson = (r: Record<string, unknown>) => JSON.parse(JSON.stringify(r));
+
   const campListRows = pickArray(campListData).map(r => ({
     id:     String(r.id ?? r._id ?? ""),
     title:  String(r.title ?? r.name ?? r.campaign_name ?? r.campaignName ?? ""),
     status: String(r.status ?? ""),
-    data:   r as Record<string, unknown>,
+    data:   toJson(r),
   })).filter(r => r.id);
 
   const pubListRows = pickArray(pubListData).map(r => ({
@@ -190,7 +193,7 @@ export async function POST(req: NextRequest) {
     name:    String(r.name ?? r.full_name ?? r.fullName ?? r.username ?? ""),
     company: String(r.company ?? r.company_name ?? r.companyName ?? r.affiliate_company ?? r.affiliateCompany ?? ""),
     status:  String(r.status ?? ""),
-    data:    r as Record<string, unknown>,
+    data:    toJson(r),
   })).filter(r => r.id);
 
   // ── Wipe and insert all three tables atomically ───────────────────────────
