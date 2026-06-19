@@ -127,3 +127,51 @@
 .pk-cell {
   @apply bg-blue-50 text-blue-700 font-medium;
 }
+
+.analysis-page-fit {
+  height: calc(100vh - 3rem);
+  overflow: hidden;
+}
+
+@media print {
+  aside { display: none !important; }
+  nav, header, .sidebar { display: none !important; }
+  main { margin: 0 !important; padding: 0 !important; margin-left: 0 !important; }
+  body { background: white !important; }
+
+  /* Reset the screen-fit container so all content prints */
+  .analysis-page-fit {
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
+  }
+
+  /* Reset flex containers that clip content on screen */
+  #analysis-results {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    flex: none !important;
+    min-height: 0 !important;
+  }
+  #analysis-results > div {
+    display: block !important;
+    height: auto !important;
+    overflow: visible !important;
+    flex: none !important;
+    min-height: 0 !important;
+  }
+
+  /* Ensure cards don't split across pages */
+  .card {
+    border: 1px solid #e5e7eb !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    margin-bottom: 12pt;
+  }
+
+  /* Charts and grids: allow wrapping across pages */
+  .grid { break-inside: auto; }
+  .grid > * { break-inside: avoid; }
+}

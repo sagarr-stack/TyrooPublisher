@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Modal from "@/components/Modal";
+import AnalysisTab from "./AnalysisTab";
 
 interface ClientReport {
   id: string;
@@ -19,6 +20,7 @@ interface MOMClient {
 const REPORT_TYPES = ["TrackierData", "ClientNameReport", "Reconciliation", "Other"];
 
 export default function ClientReportingPage() {
+  const [activeTab, setActiveTab] = useState<"reports" | "analysis">("reports");
   const [reports, setReports] = useState<ClientReport[]>([]);
   const [clients, setClients] = useState<MOMClient[]>([]);
   const [loading, setLoading] = useState(true);
@@ -86,15 +88,38 @@ export default function ClientReportingPage() {
   }, {} as Record<string, ClientReport[]>);
 
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="analysis-page-fit flex flex-col gap-4">
+      <div className="flex items-center justify-between flex-shrink-0">
         <div>
           <h1 className="text-xl font-bold text-gray-900">Client Reporting</h1>
           <p className="text-sm text-gray-500 mt-0.5">{reports.length} reports uploaded</p>
         </div>
-        <button onClick={() => setShowForm(true)} className="btn-primary btn-sm">+ Upload Report</button>
+        {activeTab === "reports" && (
+          <button onClick={() => setShowForm(true)} className="btn-primary btn-sm">+ Upload Report</button>
+        )}
       </div>
 
+      {/* Tabs */}
+      <div className="flex gap-1 border-b border-gray-200 flex-shrink-0">
+        {([
+          { id: "reports", label: "Reports", icon: "📁" },
+          { id: "analysis", label: "Analysis & Insights", icon: "🔍" },
+        ] as const).map(tab => (
+          <button key={tab.id} onClick={() => setActiveTab(tab.id)}
+            className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors
+              ${activeTab === tab.id ? "border-blue-600 text-blue-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
+            {tab.icon} {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === "analysis" && (
+        <div className="flex-1 min-h-0 flex flex-col">
+          <AnalysisTab />
+        </div>
+      )}
+
+      {activeTab === "reports" && <div className="flex-1 overflow-y-auto"><div className="space-y-4 pb-2">
       {/* Summary */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {REPORT_TYPES.map((type) => (
@@ -208,6 +233,7 @@ export default function ClientReportingPage() {
           </div>
         </Modal>
       )}
+      </div></div>}
     </div>
   );
 }
