@@ -31,13 +31,13 @@ export async function GET(req: NextRequest) {
 
   // ── Campaigns list ────────────────────────────────────────────────────────
   if (type === "campaigns") {
-    const rows = await prisma.trackierCampaign.findMany({ orderBy: { title: "asc" } });
+    const rows = await prisma.trackierCampaign.findMany({ orderBy: { id: "desc" } });
     return NextResponse.json(rows);
   }
 
   // ── Publishers list ───────────────────────────────────────────────────────
   if (type === "publishers") {
-    const rows = await prisma.trackierPublisher.findMany({ orderBy: { company: "asc" } });
+    const rows = await prisma.trackierPublisher.findMany({ orderBy: { id: "desc" } });
     return NextResponse.json(rows);
   }
 

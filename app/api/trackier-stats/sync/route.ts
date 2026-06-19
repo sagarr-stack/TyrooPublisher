@@ -36,11 +36,12 @@ type SyncRow = {
   dateStart: string; dateEnd: string;
 };
 
+// Returns true if the returned sum looks like a FILTERED response for a single entity.
+// Threshold: 3× — generous enough for real-world variance but rejects responses
+// that are clearly the full unfiltered dataset (e.g. 4 campaigns each 25% of total → 4×).
 function isFiltered(returnedSum: number, knownTotal: number) {
-  // If known total is 0 we can't validate — accept
   if (knownTotal === 0) return true;
-  // Accept if returned sum is within 130% of known total (small rounding ok, but not 2x+)
-  return returnedSum <= knownTotal * 1.3;
+  return returnedSum <= knownTotal * 3;
 }
 
 export async function POST(req: NextRequest) {
@@ -84,10 +85,19 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "No data returned from Trackier" }, { status: 502 });
   }
 
-  const rows: SyncRow[] = [];
-  let source = "none";
+  // Shared merge map — all strategies write here; higher click count wins on conflict
+  const rowMap = new Map<string, SyncRow>();
+  const sources: string[] = [];
+
+  function mergeRow(row: SyncRow) {
+    const key = `${row.campaignId}||${row.publisherId}`;
+    const existing = rowMap.get(key);
+    // Prefer the row with more clicks (likely the more complete stat source)
+    if (!existing || row.clicks >= existing.clicks) rowMap.set(key, row);
+  }
 
   // ── Strategy 1: conversions endpoint (individual events with both dims) ──
+  // Runs first to seed the map; strategies 2 & 3 always run after to augment.
   const convData = await tkFetch(baseUrl, apiKey, "v2/conversions", baseQs);
   const convRows  = pickArray(convData);
   const convHasBoth = convRows.length > 0 && convRows.some(r =>
@@ -96,13 +106,13 @@ export async function POST(req: NextRequest) {
   );
 
   if (convHasBoth) {
-    const map = new Map<string, SyncRow>();
+    const convMap = new Map<string, SyncRow>();
     for (const r of convRows) {
       const cid = String(r.campaign_id ?? r.campaignId ?? r.offer_id ?? r.offerId ?? "");
       const pid = String(r.publisher_id ?? r.publisherId ?? r.affiliate_id ?? r.affiliateId ?? "");
       if (!cid || !pid) continue;
       const key = `${cid}||${pid}`;
-      const cur = map.get(key) ?? {
+      const cur = convMap.get(key) ?? {
         campaignId: cid, campaignName: String(r.campaign ?? r.offer ?? campTotals.get(cid)?.name ?? ""),
         publisherId: pid, publisherName: String(r.publisher ?? r.affiliate ?? pubTotals.get(pid)?.name ?? ""),
         clicks: 0, conversions: 0, revenue: 0, payout: 0, dateStart: start, dateEnd: end,
@@ -111,44 +121,15 @@ export async function POST(req: NextRequest) {
       cur.conversions += num(r.conversions ?? r.conversion ?? 1);
       cur.revenue     += num(r.revenue ?? r.sale_amount ?? r.saleAmount ?? 0);
       cur.payout      += num(r.payout ?? r.commission ?? 0);
-      map.set(key, cur);
+      convMap.set(key, cur);
     }
-    rows.push(...Array.from(map.values()));
-    source = "conversions";
+    convMap.forEach(row => mergeRow(row));
+    sources.push("conversions");
   }
 
-  // ── Strategy 2: per-publisher campaign report (validate against pub totals) ──
-  if (rows.length === 0 && pubTotals.size > 0) {
-    const pubIds = Array.from(pubTotals.keys());
-    let validatedCount = 0;
-    for (let i = 0; i < pubIds.length; i += 5) {
-      await Promise.all(pubIds.slice(i, i + 5).map(async (pid) => {
-        const pubTotal = pubTotals.get(pid)!;
-        const qs = new URLSearchParams({ start, end, publisher_id: pid, affiliate_id: pid });
-        const data = await tkFetch(baseUrl, apiKey, "v2/reports/campaign", qs);
-        if (!data) return;
-        const campRows = pickArray(data);
-        const sumClicks = campRows.reduce((s, r) => s + num(r.clicks ?? r.click), 0);
-        if (!isFiltered(sumClicks, pubTotal.clicks)) return; // unfiltered — skip
-        validatedCount++;
-        for (const r of campRows) {
-          const cid = String(r.campaign_id ?? r.campaignId ?? r.offer_id ?? r.offerId ?? "");
-          if (!cid) continue;
-          rows.push({
-            campaignId: cid, campaignName: String(r.campaign ?? r.offer ?? campTotals.get(cid)?.name ?? ""),
-            publisherId: pid, publisherName: pubTotal.name,
-            clicks: num(r.clicks ?? r.click), conversions: num(r.conversions ?? r.conversion),
-            revenue: num(r.revenue ?? r.sale_amount), payout: num(r.payout ?? r.commission),
-            dateStart: start, dateEnd: end,
-          });
-        }
-      }));
-    }
-    if (validatedCount > 0) source = "per-publisher";
-  }
-
-  // ── Strategy 3: per-campaign publisher report (validate against camp totals) ──
-  if (rows.length === 0 && campTotals.size > 0) {
+  // ── Strategy 2: per-campaign publisher report ─────────────────────────────
+  // Always runs (not gated on rowMap size) so we always try to get the full matrix.
+  if (campTotals.size > 0) {
     const campIds = Array.from(campTotals.keys());
     let validatedCount = 0;
     for (let i = 0; i < campIds.length; i += 5) {
@@ -159,12 +140,12 @@ export async function POST(req: NextRequest) {
         if (!data) return;
         const pubRows = pickArray(data);
         const sumClicks = pubRows.reduce((s, r) => s + num(r.clicks ?? r.click), 0);
-        if (!isFiltered(sumClicks, campTotal.clicks)) return; // unfiltered — skip
+        if (!isFiltered(sumClicks, campTotal.clicks)) return;
         validatedCount++;
         for (const r of pubRows) {
           const pid = String(r.publisher_id ?? r.publisherId ?? r.affiliate_id ?? r.affiliateId ?? "");
           if (!pid) continue;
-          rows.push({
+          mergeRow({
             campaignId: cid, campaignName: campTotal.name,
             publisherId: pid, publisherName: String(r.publisher ?? r.affiliate ?? pubTotals.get(pid)?.name ?? ""),
             clicks: num(r.clicks ?? r.click), conversions: num(r.conversions ?? r.conversion),
@@ -174,8 +155,42 @@ export async function POST(req: NextRequest) {
         }
       }));
     }
-    if (validatedCount > 0) source = "per-campaign";
+    if (validatedCount > 0) sources.push("per-campaign");
   }
+
+  // ── Strategy 3: per-publisher campaign report ─────────────────────────────
+  // Also always runs — fills in any publishers missed by strategy 2.
+  if (pubTotals.size > 0) {
+    const pubIds = Array.from(pubTotals.keys());
+    let validatedCount = 0;
+    for (let i = 0; i < pubIds.length; i += 5) {
+      await Promise.all(pubIds.slice(i, i + 5).map(async (pid) => {
+        const pubTotal = pubTotals.get(pid)!;
+        const qs = new URLSearchParams({ start, end, publisher_id: pid, affiliate_id: pid });
+        const data = await tkFetch(baseUrl, apiKey, "v2/reports/campaign", qs);
+        if (!data) return;
+        const campRows = pickArray(data);
+        const sumClicks = campRows.reduce((s, r) => s + num(r.clicks ?? r.click), 0);
+        if (!isFiltered(sumClicks, pubTotal.clicks)) return;
+        validatedCount++;
+        for (const r of campRows) {
+          const cid = String(r.campaign_id ?? r.campaignId ?? r.offer_id ?? r.offerId ?? "");
+          if (!cid) continue;
+          mergeRow({
+            campaignId: cid, campaignName: String(r.campaign ?? r.offer ?? campTotals.get(cid)?.name ?? ""),
+            publisherId: pid, publisherName: pubTotal.name,
+            clicks: num(r.clicks ?? r.click), conversions: num(r.conversions ?? r.conversion),
+            revenue: num(r.revenue ?? r.sale_amount), payout: num(r.payout ?? r.commission),
+            dateStart: start, dateEnd: end,
+          });
+        }
+      }));
+    }
+    if (validatedCount > 0) sources.push("per-publisher");
+  }
+
+  const rows = Array.from(rowMap.values());
+  const source = sources.join("+") || "none";
 
   // ── Store campaign + publisher lists ─────────────────────────────────────
   // JSON.parse(JSON.stringify(r)) produces a plain Prisma-compatible JsonValue
