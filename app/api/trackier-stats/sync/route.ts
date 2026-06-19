@@ -60,10 +60,12 @@ export async function POST(req: NextRequest) {
 
   const baseQs = new URLSearchParams({ start, end });
 
-  // ── Fetch aggregate totals so we can validate filtering ──────────────────
-  const [pubAggData, campAggData] = await Promise.all([
+  // ── Fetch list data + aggregate totals in parallel ────────────────────────
+  const [pubAggData, campAggData, campListData, pubListData] = await Promise.all([
     tkFetch(baseUrl, apiKey, "v2/reports/publisher", baseQs),
     tkFetch(baseUrl, apiKey, "v2/reports/campaign", baseQs),
+    tkFetch(baseUrl, apiKey, "v2/campaigns", new URLSearchParams()),
+    tkFetch(baseUrl, apiKey, "v2/publishers", new URLSearchParams()),
   ]);
 
   const pubTotals  = new Map<string, { name: string; clicks: number }>();
@@ -175,18 +177,41 @@ export async function POST(req: NextRequest) {
     if (validatedCount > 0) source = "per-campaign";
   }
 
-  // ── Wipe and insert ───────────────────────────────────────────────────────
-  await prisma.trackierStat.deleteMany({});
-  if (rows.length > 0) {
-    await prisma.trackierStat.createMany({ data: rows });
-  }
+  // ── Store campaign + publisher lists ─────────────────────────────────────
+  const campListRows = pickArray(campListData).map(r => ({
+    id:     String(r.id ?? r._id ?? ""),
+    title:  String(r.title ?? r.name ?? r.campaign_name ?? r.campaignName ?? ""),
+    status: String(r.status ?? ""),
+    data:   r as Record<string, unknown>,
+  })).filter(r => r.id);
+
+  const pubListRows = pickArray(pubListData).map(r => ({
+    id:      String(r.id ?? r._id ?? ""),
+    name:    String(r.name ?? r.full_name ?? r.fullName ?? r.username ?? ""),
+    company: String(r.company ?? r.company_name ?? r.companyName ?? r.affiliate_company ?? r.affiliateCompany ?? ""),
+    status:  String(r.status ?? ""),
+    data:    r as Record<string, unknown>,
+  })).filter(r => r.id);
+
+  // ── Wipe and insert all three tables atomically ───────────────────────────
+  await prisma.$transaction([
+    prisma.trackierStat.deleteMany({}),
+    prisma.trackierCampaign.deleteMany({}),
+    prisma.trackierPublisher.deleteMany({}),
+  ]);
+
+  await Promise.all([
+    rows.length > 0 ? prisma.trackierStat.createMany({ data: rows }) : Promise.resolve(),
+    campListRows.length > 0 ? prisma.trackierCampaign.createMany({ data: campListRows }) : Promise.resolve(),
+    pubListRows.length > 0  ? prisma.trackierPublisher.createMany({ data: pubListRows })  : Promise.resolve(),
+  ]);
 
   return NextResponse.json({
     ok: true,
-    rows: rows.length,
+    statRows: rows.length,
+    campaigns: campListRows.length,
+    publishers: pubListRows.length,
     source,
-    publishers: pubTotals.size,
-    campaigns: campTotals.size,
     dateStart: start,
     dateEnd: end,
   });

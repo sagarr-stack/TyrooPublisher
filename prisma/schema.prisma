@@ -284,6 +284,27 @@ model TrackierStat {
   @@map("trackier_stats")
 }
 
+model TrackierCampaign {
+  id       String   @id
+  title    String   @default("")
+  status   String   @default("")
+  data     Json
+  syncedAt DateTime @default(now())
+
+  @@map("trackier_campaigns")
+}
+
+model TrackierPublisher {
+  id       String   @id
+  name     String   @default("")
+  company  String   @default("")
+  status   String   @default("")
+  data     Json
+  syncedAt DateTime @default(now())
+
+  @@map("trackier_publishers")
+}
+
 model EmailLog {
   id        String   @id @default(cuid())
   sentById  String
