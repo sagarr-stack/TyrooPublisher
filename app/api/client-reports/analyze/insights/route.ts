@@ -36,67 +36,83 @@ export async function POST(req: NextRequest) {
 
   const dataBlock = sheets.map(formatSheet).join("\n\n---\n\n");
 
-  const prompt = `You are a senior data analyst and performance marketing consultant. Analyze the following data from the file "${filename}" and return a comprehensive, insight-rich analysis specifically for a publisher partnerships team.
-${userNote ? `\nUser focus note: ${userNote}` : ""}
+  const prompt = `You are a senior performance-marketing analyst embedded in a publisher partnerships team. Deeply analyse the data from "${filename}" and return a thorough, numbers-driven JSON report covering the full click→lead→acquisition funnel, every publisher and sub-ID, every brand/client, and a concrete current-vs-achievable performance comparison.
+${userNote ? `\nUser focus: ${userNote}` : ""}
 
 DATA:
 ${dataBlock}
 
-Return ONLY a JSON object (no markdown, no explanation) matching this exact schema:
+Return ONLY valid JSON — no markdown, no backticks, no explanation. Use this exact schema:
 {
-  "executive_summary": "2-3 paragraph executive overview of what this data represents and the overall performance picture",
+  "executive_summary": "3-4 paragraph overview: data description, funnel health, revenue/cost summary, top vs bottom performers, biggest opportunity",
   "key_metrics": [
-    { "label": "metric name", "value": "formatted value", "trend": "up|down|neutral", "note": "brief context" }
+    { "label": "metric name", "value": "formatted value — full numbers only e.g. 1,50,000 or ₹15,00,000 or 3.6%", "trend": "up|down|neutral", "note": "benchmark or context" }
   ],
-  "key_findings": ["specific finding with numbers from the data", "..."],
-  "performance_insights": ["actionable insight based on data patterns", "..."],
-  "publisher_analysis": ["publisher/pubid/subid specific insight with numbers", "..."],
-  "brand_performance": ["brand or campaign specific performance insight with numbers", "..."],
-  "revenue_potential": ["quantified revenue upside opportunity with specific numbers and scaling scenario", "..."],
-  "opportunities": ["specific growth or improvement opportunity", "..."],
-  "risks": ["specific risk or concern identified in the data", "..."],
-  "recommendations": ["specific, actionable recommendation", "..."],
+  "performance_comparison": [
+    { "metric": "Clicks", "current": 0, "achievable": 0, "unit": "count" },
+    { "metric": "Leads", "current": 0, "achievable": 0, "unit": "count" },
+    { "metric": "CTL%", "current": 0.0, "achievable": 0.0, "unit": "pct" },
+    { "metric": "Acquisitions", "current": 0, "achievable": 0, "unit": "count" },
+    { "metric": "L2A%", "current": 0.0, "achievable": 0.0, "unit": "pct" },
+    { "metric": "Revenue", "current": 0, "achievable": 0, "unit": "currency" },
+    { "metric": "Cost", "current": 0, "achievable": 0, "unit": "currency" },
+    { "metric": "Gross Margin", "current": 0, "achievable": 0, "unit": "currency" },
+    { "metric": "Margin%", "current": 0.0, "achievable": 0.0, "unit": "pct" }
+  ],
+  "key_findings": ["finding with exact numbers", "..."],
+  "performance_insights": ["insight with numbers and funnel context", "..."],
+  "publisher_analysis": ["per-publisher insight with full numbers", "..."],
+  "brand_performance": ["per-brand insight with full numbers", "..."],
+  "revenue_potential": ["quantified scaling scenario with full numbers", "..."],
+  "improvement_plans": ["named improvement plan with current metric, target, timeline, full-number impact", "..."],
+  "opportunities": ["growth opportunity tied to specific data", "..."],
+  "risks": ["risk with names and estimated impact", "..."],
+  "recommendations": ["prioritised actionable recommendation", "..."],
   "todos": [
-    { "priority": "high|medium|low", "action": "specific action item" }
+    { "priority": "high|medium|low", "action": "specific action with clear owner hint" }
   ],
   "charts": [
     {
       "type": "bar|line|pie",
       "title": "Chart title",
-      "sheet": "sheet name to use",
-      "x_key": "exact column name for labels/categories",
-      "y_key": "exact column name for values (must be numeric)",
-      "description": "what this chart reveals",
+      "sheet": "exact sheet name",
+      "x_key": "EXACT column name for labels",
+      "y_key": "EXACT column name for values",
+      "description": "what this reveals and why it matters",
       "is_monetary": false
     }
   ]
 }
 
-Rules:
-- All monetary values are in Indian Rupees (₹). NEVER use $, USD, or any other currency. Format with Indian numbering: ₹50L, ₹1.2Cr, ₹75K etc.
-- Use REAL numbers from the data, not placeholders
-- key_metrics: ALWAYS include Total Clicks, Total Leads, CTL% (Click-to-Lead rate = leads/clicks×100), and L2A% (Lead-to-Acquisition rate) if those columns exist; also include top revenue/payout KPIs; 6-8 metrics total
-- key_findings: 5-7 specific findings with actual numbers; always cover click→lead→acquisition funnel if data exists
-- performance_insights: 4-6 insights about patterns, trends, and funnel drop-offs
-- publisher_analysis: ALWAYS analyse performance broken down by publisher name, pub_id, sub_id, or affiliate ID (whichever columns exist); include CTL%, L2A%, revenue contribution, and rank top 3 vs bottom 3 performers with actual numbers; 4-6 items
-- brand_performance: ALWAYS analyse each brand, campaign, or client in the data; include their click/lead/conversion volumes, rates, and revenue; identify top performers vs underperformers; 3-5 items
-- revenue_potential: ALWAYS quantify upside — e.g. "If the bottom 5 publishers reach the median CTL of 3.2%, estimated additional leads = 450, revenue uplift = ₹9L"; base these on actual data averages; 3-4 concrete scenarios
-- opportunities: 3-5 opportunities tied to specific publishers, brands, or funnel gaps seen in the data
-- risks: 2-4 risks with specific publisher/brand names where possible
-- recommendations: 5-7 actionable recommendations tied to publishers, brands, or funnel gaps
-- todos: 5-7 priority-tagged action items with owner-ready language
-- charts: suggest 4-5 charts; ALWAYS include a publisher-wise chart and a brand/campaign-wise chart; x_key and y_key must be EXACT column names from the data; set is_monetary:true when y_key contains revenue/amount/value/sales/spend/budget/cost/earnings/commission/payout
+STRICT RULES — every single rule is mandatory:
 
-ADDITIONAL REQUIRED SECTIONS — add these fields to the JSON (same level as the others above):
-"improvement_plans": ["specific named action plan per publisher or client with current metric, target metric, timeline, and expected ₹ or % impact", "..."]
+NUMBER FORMAT — CRITICAL:
+- NEVER use K, L, Lakh, Cr, Crore, M, Mn, or any other suffix/abbreviation for numbers anywhere in the response.
+- ALL numbers in string fields (executive_summary, key_metrics values, key_findings, etc.) must be written in full with Indian comma notation: 1,50,000 — not 1.5L or 150K.
+- All rupee amounts: ₹15,00,000 — not ₹15L. ₹75,000 — not ₹75K. ₹1,50,00,000 — not ₹1.5Cr.
+- NEVER use $ USD INR as currency symbols — use ₹ only.
+- Percentages: always 1-2 decimal places, e.g. 3.6% or 12.50%.
+- performance_comparison values must be raw numbers (integers or floats), NOT strings.
 
-DEEPER ANALYSIS RULES:
-- key_metrics (8-10): MUST include Clicks, Leads, CTL% (leads/clicks×100), Acquisitions, L2A% (acquisitions/leads×100), Revenue ₹, Cost ₹, Margin ₹, Margin%. Do not omit any that have matching data.
-- key_findings (6-8): Name every publisher and brand with actual numbers. Cover the full funnel: click → lead → acquisition. E.g. "Of 50K clicks, only 1,800 became leads (CTL 3.6%); Publisher X drove 900 of those at CTL 5.1% while Publisher Y drove only 80 at CTL 0.9%".
-- publisher_analysis (6-10): For EACH publisher AND sub_id where data exists — state clicks, leads, CTL%, acquisitions, L2A%, revenue ₹, cost ₹, margin %. Rank them and flag outliers: top-3 (scale these) and bottom-3 (fix or pause).
-- brand_performance (5-8): For EACH brand/campaign/client — clicks, leads, CTL%, revenue ₹, cost ₹, margin %. Rank by ROI. Flag loss-making or thin-margin brands.
-- revenue_potential (4-5): Quantified scenarios. E.g. "Publisher C has CTL 0.8% vs network avg 3.1% on 8,000 clicks. Lifting to avg = +184 leads; at CPL ₹800 that's ₹1.47L extra monthly". Use real averages from the data.
-- improvement_plans (5-7): Named, measurable plans. E.g. "Publisher D sub_id XYZ: CTL 1.1% → target 2.5% via landing page fix. Expected: +140 leads/month = ₹1.1L revenue uplift within 30 days". Include brand-level plans too (margin improvement, budget reallocation).`;
+PERFORMANCE COMPARISON:
+- current = actual totals/rates computed from the data.
+- achievable = realistic projection if all improvement_plans are implemented.
+- Use only: unit "count" (integers), "currency" (rupees as integers), "pct" (float 0-100).
+- Compute achievable from real data: e.g. if avg CTL is 3.6% and you recommend raising bottom publishers to avg, recalculate total leads, revenue, margin accordingly.
+
+KEY METRICS (8-10 items): Must include every available metric: Total Clicks, Total Leads, CTL%, Acquisitions, L2A%, Total Revenue ₹, Total Cost ₹, Gross Margin ₹, Margin%. All values as full formatted strings.
+
+KEY FINDINGS (6-8): Name every publisher and brand with actual numbers. E.g. "Of 50,000 clicks, only 1,800 converted to leads (CTL 3.60%); Publisher X alone drove 900 leads at CTL 5.10% while Publisher Y managed only 80 leads at CTL 0.90%."
+
+PUBLISHER ANALYSIS (6-10): For EVERY publisher AND sub_id/pub_id in the data — full breakdown: clicks, leads, CTL%, acquisitions, L2A%, revenue ₹, cost ₹, margin ₹ and %. Rank all: top-3 to scale, bottom-3 to fix or pause.
+
+BRAND PERFORMANCE (5-8): For EVERY brand/campaign/client — clicks, leads, CTL%, acquisitions, revenue ₹, cost ₹, margin ₹ and %. Rank by ROI. Flag loss-making and thin-margin brands explicitly.
+
+REVENUE POTENTIAL (4-5): Full-number scenarios. E.g. "Publisher C: current CTL 0.80% on 8,000 clicks = 64 leads. Raising to network avg 3.10% = 248 leads, delta = 184 additional leads. At avg CPL ₹800 that is ₹1,47,200 extra revenue monthly."
+
+IMPROVEMENT PLANS (5-7): Named, measured plans with timelines. E.g. "Publisher D sub_id XYZ: current CTL 1.10% → target 2.50% via landing page A/B test. Expected uplift: +140 leads/month × ₹800 CPL = ₹1,12,000 additional revenue per month. Timeline: 30 days." Include both publisher-level and brand-level plans.
+
+CHARTS (5-6): Always include publisher-wise bar chart and brand-wise bar chart. x_key and y_key must be EXACT column names from the data. is_monetary: true for revenue/cost/margin/payout columns.`;
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -108,7 +124,7 @@ DEEPER ANALYSIS RULES:
       model: GROQ_MODEL,
       messages: [{ role: "user", content: prompt }],
       temperature: 0.5,
-      max_tokens: 4000,
+      max_tokens: 8000,
     }),
   });
 

@@ -25,9 +25,17 @@ interface ChartSpec {
   is_monetary?: boolean;
 }
 
+interface PerformanceRow {
+  metric: string;
+  current: number;
+  achievable: number;
+  unit: "count" | "currency" | "pct";
+}
+
 interface Analysis {
   executive_summary: string;
   key_metrics: KeyMetric[];
+  performance_comparison?: PerformanceRow[];
   key_findings: string[];
   performance_insights: string[];
   publisher_analysis?: string[];
@@ -67,11 +75,18 @@ function toNum(v: string | number | null): number {
 
 function fmtNum(v: number, currency = false): string {
   const p = currency ? "₹" : "";
-  const abs = Math.abs(v);
-  if (abs >= 1_00_00_000) return `${p}${(v / 1_00_00_000).toFixed(1)}Cr`;
-  if (abs >= 1_00_000) return `${p}${(v / 1_00_000).toFixed(1)}L`;
-  if (abs >= 1_000) return `${p}${(v / 1_000).toFixed(1)}K`;
-  return `${p}${v % 1 === 0 ? String(v) : v.toFixed(0)}`;
+  const sign = v < 0 ? "-" : "";
+  return `${sign}${p}${Math.round(Math.abs(v)).toLocaleString("en-IN")}`;
+}
+
+function fmtPct(v: number): string {
+  return `${v % 1 === 0 ? v : v.toFixed(1)}%`;
+}
+
+function fmtVal(v: number, unit: "count" | "currency" | "pct"): string {
+  if (unit === "currency") return fmtNum(v, true);
+  if (unit === "pct") return fmtPct(v);
+  return Math.round(v).toLocaleString("en-IN");
 }
 
 function getChartData(sheets: ParsedSheet[], spec: ChartSpec, topN = 12): { label: string; value: number }[] {
@@ -222,6 +237,49 @@ function TrendBadge({ t }: { t: string }) {
   if (t === "up") return <span className="text-green-600 text-xs font-bold">▲</span>;
   if (t === "down") return <span className="text-red-500 text-xs font-bold">▼</span>;
   return <span className="text-gray-400 text-xs">→</span>;
+}
+
+// ─── Performance Comparison Table ────────────────────────────────────────────
+
+function PerformanceComparison({ rows }: { rows: PerformanceRow[] }) {
+  return (
+    <div className="card p-5 print:break-inside-avoid">
+      <div className="flex items-center gap-2 mb-4">
+        <span className="text-base">📊</span>
+        <p className="text-xs font-bold text-gray-700 uppercase tracking-wide">Current Performance vs Achievable</p>
+        <span className="text-[10px] text-gray-400 ml-1">(if recommendations are actioned)</span>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b-2 border-gray-200">
+              <th className="text-left py-2 pr-4 text-xs text-gray-500 font-semibold uppercase">Metric</th>
+              <th className="text-right py-2 px-4 text-xs text-gray-500 font-semibold uppercase">Current</th>
+              <th className="text-right py-2 px-4 text-xs text-indigo-600 font-semibold uppercase">Achievable</th>
+              <th className="text-right py-2 pl-4 text-xs text-gray-500 font-semibold uppercase">Uplift</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, i) => {
+              const delta = row.achievable - row.current;
+              const isPositive = delta > 0;
+              const isNeutral = delta === 0;
+              return (
+                <tr key={i} className={`border-b border-gray-50 ${i % 2 === 0 ? "bg-white" : "bg-gray-50/50"}`}>
+                  <td className="py-2.5 pr-4 font-medium text-gray-700 text-sm">{row.metric}</td>
+                  <td className="py-2.5 px-4 text-right text-gray-600 font-mono text-sm">{fmtVal(row.current, row.unit)}</td>
+                  <td className="py-2.5 px-4 text-right font-mono font-bold text-indigo-700 text-sm">{fmtVal(row.achievable, row.unit)}</td>
+                  <td className={`py-2.5 pl-4 text-right font-mono font-bold text-sm ${isNeutral ? "text-gray-400" : isPositive ? "text-green-600" : "text-red-500"}`}>
+                    {isNeutral ? "—" : `${isPositive ? "+" : ""}${fmtVal(delta, row.unit)}`}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 // ─── Section Block ────────────────────────────────────────────────────────────
@@ -584,35 +642,6 @@ export default function AnalysisTab() {
                   {selected && isExpanded && cfg && derived && (
                     <div className="border-t border-indigo-100 bg-white rounded-b-lg p-4 space-y-5">
 
-                      {/* Header row */}
-                      <div>
-                        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Header row</p>
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-gray-500">Row</span>
-                            <input type="number" min={1} max={Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1)} value={cfg.headerRow}
-                              onChange={e => {
-                                const v = Math.max(1, parseInt(e.target.value) || 1);
-                                changeHeaderRow(s.name, v, s);
-                              }}
-                              className="input w-20 text-center" />
-                            <span className="text-xs text-gray-400">is the column header</span>
-                          </div>
-                          {cfg.headerRow !== 1 && (
-                            <button onClick={() => changeHeaderRow(s.name, 1, s)}
-                              className="text-xs text-gray-400 hover:text-gray-600 underline">Reset to row 1</button>
-                          )}
-                        </div>
-                        {derived.columns.length > 0 && (
-                          <div className="mt-2 flex flex-wrap gap-1">
-                            {derived.columns.slice(0, 8).map(c => (
-                              <span key={c} className="px-1.5 py-0.5 bg-gray-100 rounded text-xs text-gray-600 font-mono">{c}</span>
-                            ))}
-                            {derived.columns.length > 8 && <span className="text-xs text-gray-400">+{derived.columns.length - 8} more</span>}
-                          </div>
-                        )}
-                      </div>
-
                       {/* Data row range */}
                       <div>
                         <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Data rows</p>
@@ -656,10 +685,22 @@ export default function AnalysisTab() {
                         {cfg.cols.length === 0 && <p className="text-xs text-amber-600 mt-1">⚠ Select at least one column</p>}
                       </div>
 
-                      {/* Data preview */}
+                      {/* Header row + Preview together */}
                       {cfg.cols.length > 0 && (
                         <div>
-                          <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Preview — first 5 data rows</p>
+                          <div className="flex items-center justify-between mb-2">
+                            <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Preview</p>
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-gray-500">Header row:</span>
+                              <input type="number" min={1} max={Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1)} value={cfg.headerRow}
+                                onChange={e => changeHeaderRow(s.name, Math.max(1, parseInt(e.target.value) || 1), s)}
+                                className="input w-16 text-center py-0.5 text-xs" />
+                              {cfg.headerRow !== 1 && (
+                                <button onClick={() => changeHeaderRow(s.name, 1, s)}
+                                  className="text-xs text-gray-400 hover:text-gray-600 underline">Reset</button>
+                              )}
+                            </div>
+                          </div>
                           <div className="overflow-x-auto rounded border border-gray-200">
                             <table className="text-xs w-full">
                               <thead>
@@ -680,6 +721,7 @@ export default function AnalysisTab() {
                               </tbody>
                             </table>
                           </div>
+                          <p className="text-[10px] text-gray-400 mt-1">Showing first 5 rows of your selection · Header from row {cfg.headerRow}</p>
                         </div>
                       )}
                     </div>
@@ -833,6 +875,11 @@ export default function AnalysisTab() {
             </div>
           ))}
         </div>
+      )}
+
+      {/* ── CURRENT vs ACHIEVABLE ─── */}
+      {(analysis.performance_comparison?.length ?? 0) > 0 && (
+        <PerformanceComparison rows={analysis.performance_comparison!} />
       )}
 
       {/* ── CHARTS ─── */}
