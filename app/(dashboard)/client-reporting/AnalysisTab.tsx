@@ -10,6 +10,7 @@ interface ParsedSheet {
   columns: string[];
   rows: (string | number | null)[][];
   totalRows: number;
+  rawRows?: (string | number | null)[][];
 }
 
 interface KeyMetric { label: string; value: string; trend: "up" | "down" | "neutral"; note: string; }
@@ -32,6 +33,7 @@ interface Analysis {
   publisher_analysis?: string[];
   brand_performance?: string[];
   revenue_potential?: string[];
+  improvement_plans?: string[];
   opportunities: string[];
   risks: string[];
   recommendations: string[];
@@ -42,6 +44,7 @@ interface Analysis {
 type Stage = "upload" | "selecting" | "analyzing" | "results";
 
 interface SheetConfig {
+  headerRow: number;
   rowStart: number;
   rowEnd: number;
   cols: string[];
@@ -389,7 +392,7 @@ export default function AnalysisTab() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   function initConfig(sheet: ParsedSheet): SheetConfig {
-    return { rowStart: 1, rowEnd: sheet.totalRows, cols: [...sheet.columns] };
+    return { headerRow: 1, rowStart: 1, rowEnd: sheet.totalRows, cols: [...sheet.columns] };
   }
 
   function updateConfig(name: string, patch: Partial<SheetConfig>) {
@@ -405,6 +408,25 @@ export default function AnalysisTab() {
     });
   }
 
+  function getSheetDerived(s: ParsedSheet, cfg: SheetConfig) {
+    const raw = s.rawRows ?? [s.columns, ...s.rows];
+    const headerIdx = Math.max(0, (cfg.headerRow ?? 1) - 1);
+    const columns = (raw[headerIdx] ?? []).map(c => String(c ?? "").trim()).filter(Boolean);
+    const dataRows = raw.slice(headerIdx + 1).filter(r => r.some(v => v !== null && v !== ""));
+    return { columns, dataRows, total: dataRows.length };
+  }
+
+  function changeHeaderRow(name: string, headerRow: number, s: ParsedSheet) {
+    const raw = s.rawRows ?? [s.columns, ...s.rows];
+    const headerIdx = Math.max(0, headerRow - 1);
+    const newCols = (raw[headerIdx] ?? []).map(c => String(c ?? "").trim()).filter(Boolean);
+    const newTotal = raw.slice(headerIdx + 1).filter(r => r.some(v => v !== null && v !== "")).length;
+    setSheetConfigs(prev => ({
+      ...prev,
+      [name]: { headerRow, rowStart: 1, rowEnd: newTotal, cols: newCols },
+    }));
+  }
+
   // Client-side file parsing
   function parseFile(file: File) {
     const reader = new FileReader();
@@ -414,10 +436,10 @@ export default function AnalysisTab() {
         const wb = XLSX.read(data, { type: "array", cellDates: true });
         const sheets: ParsedSheet[] = wb.SheetNames.map(name => {
           const ws = wb.Sheets[name];
-          const raw = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1, defval: null });
-          const columns = (raw[0] ?? []).map(c => String(c ?? ""));
-          const rows = raw.slice(1).filter(r => r.some(v => v !== null && v !== "")) as (string | number | null)[][];
-          return { name, columns, rows, totalRows: rows.length };
+          const rawAll = XLSX.utils.sheet_to_json<(string | number | null)[]>(ws, { header: 1, defval: null }) as (string | number | null)[][];
+          const columns = (rawAll[0] ?? []).map(c => String(c ?? ""));
+          const rows = rawAll.slice(1).filter(r => r.some(v => v !== null && v !== ""));
+          return { name, columns, rows, totalRows: rows.length, rawRows: rawAll };
         }).filter(s => s.columns.length > 0);
 
         const configs: Record<string, SheetConfig> = {};
@@ -449,11 +471,12 @@ export default function AnalysisTab() {
       .filter(s => selectedSheets.includes(s.name))
       .map(s => {
         const cfg = sheetConfigs[s.name];
-        if (!cfg) return s;
-        const colIdxs = s.columns.map((c, i) => (cfg.cols.includes(c) ? i : -1)).filter(i => i >= 0);
-        const columns = colIdxs.map(i => s.columns[i]);
-        const rows = s.rows.slice(cfg.rowStart - 1, cfg.rowEnd).map(row => colIdxs.map(i => row[i]));
-        return { ...s, columns, rows, totalRows: rows.length };
+        if (!cfg) return { name: s.name, columns: s.columns, rows: s.rows, totalRows: s.totalRows };
+        const { columns: allCols, dataRows } = getSheetDerived(s, cfg);
+        const colIdxs = allCols.map((c, i) => (cfg.cols.includes(c) ? i : -1)).filter(i => i >= 0);
+        const columns = colIdxs.map(i => allCols[i]);
+        const rows = dataRows.slice(cfg.rowStart - 1, cfg.rowEnd).map(row => colIdxs.map(i => row[i] ?? null));
+        return { name: s.name, columns, rows, totalRows: rows.length };
       });
 
     const res = await fetch("/api/client-reports/analyze/insights", {
@@ -524,6 +547,7 @@ export default function AnalysisTab() {
               const selected = selectedSheets.includes(s.name);
               const cfg = sheetConfigs[s.name];
               const isExpanded = expandedSheet === s.name;
+              const derived = cfg ? getSheetDerived(s, cfg) : null;
               const rowCount = cfg ? cfg.rowEnd - cfg.rowStart + 1 : s.totalRows;
               const colCount = cfg ? cfg.cols.length : s.columns.length;
               return (
@@ -543,8 +567,8 @@ export default function AnalysisTab() {
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-gray-800">{s.name}</p>
                       <p className="text-xs text-gray-400">
-                        {selected && cfg
-                          ? <><span className="text-indigo-600 font-medium">{rowCount} rows · {colCount} cols</span><span className="text-gray-300 mx-1">·</span>of {s.totalRows} rows, {s.columns.length} cols</>
+                        {selected && cfg && derived
+                          ? <><span className="text-indigo-600 font-medium">{rowCount} rows · {colCount} cols</span><span className="text-gray-300 mx-1">·</span>of {derived.total} data rows, {derived.columns.length} cols</>
                           : <>{s.totalRows} rows · {s.columns.length} cols</>}
                       </p>
                     </div>
@@ -557,24 +581,53 @@ export default function AnalysisTab() {
                   </div>
 
                   {/* Per-sheet config panel */}
-                  {selected && isExpanded && cfg && (
+                  {selected && isExpanded && cfg && derived && (
                     <div className="border-t border-indigo-100 bg-white rounded-b-lg p-4 space-y-5">
 
-                      {/* Row range */}
+                      {/* Header row */}
                       <div>
-                        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Row range</p>
+                        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Header row</p>
+                        <div className="flex items-center gap-3 flex-wrap">
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm text-gray-500">Row</span>
+                            <input type="number" min={1} max={Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1)} value={cfg.headerRow}
+                              onChange={e => {
+                                const v = Math.max(1, parseInt(e.target.value) || 1);
+                                changeHeaderRow(s.name, v, s);
+                              }}
+                              className="input w-20 text-center" />
+                            <span className="text-xs text-gray-400">is the column header</span>
+                          </div>
+                          {cfg.headerRow !== 1 && (
+                            <button onClick={() => changeHeaderRow(s.name, 1, s)}
+                              className="text-xs text-gray-400 hover:text-gray-600 underline">Reset to row 1</button>
+                          )}
+                        </div>
+                        {derived.columns.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1">
+                            {derived.columns.slice(0, 8).map(c => (
+                              <span key={c} className="px-1.5 py-0.5 bg-gray-100 rounded text-xs text-gray-600 font-mono">{c}</span>
+                            ))}
+                            {derived.columns.length > 8 && <span className="text-xs text-gray-400">+{derived.columns.length - 8} more</span>}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Data row range */}
+                      <div>
+                        <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Data rows</p>
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="text-sm text-gray-500">From</span>
-                          <input type="number" min={1} max={s.totalRows} value={cfg.rowStart}
+                          <input type="number" min={1} max={derived.total} value={cfg.rowStart}
                             onChange={e => updateConfig(s.name, { rowStart: Math.max(1, Math.min(cfg.rowEnd, parseInt(e.target.value) || 1)) })}
                             className="input w-20 text-center" />
                           <span className="text-sm text-gray-500">to</span>
-                          <input type="number" min={cfg.rowStart} max={s.totalRows} value={cfg.rowEnd}
-                            onChange={e => updateConfig(s.name, { rowEnd: Math.min(s.totalRows, Math.max(cfg.rowStart, parseInt(e.target.value) || s.totalRows)) })}
+                          <input type="number" min={cfg.rowStart} max={derived.total} value={cfg.rowEnd}
+                            onChange={e => updateConfig(s.name, { rowEnd: Math.min(derived.total, Math.max(cfg.rowStart, parseInt(e.target.value) || derived.total)) })}
                             className="input w-20 text-center" />
-                          <span className="text-xs text-gray-400">of {s.totalRows} total rows</span>
-                          <button onClick={() => updateConfig(s.name, { rowStart: 1, rowEnd: s.totalRows })}
-                            className="text-xs text-gray-400 hover:text-gray-600 underline">Reset</button>
+                          <span className="text-xs text-gray-400">of {derived.total} data rows</span>
+                          <button onClick={() => updateConfig(s.name, { rowStart: 1, rowEnd: derived.total })}
+                            className="text-xs text-gray-400 hover:text-gray-600 underline">All</button>
                         </div>
                       </div>
 
@@ -583,14 +636,14 @@ export default function AnalysisTab() {
                         <div className="flex items-center justify-between mb-2">
                           <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Columns to include</p>
                           <div className="flex gap-3">
-                            <button onClick={() => updateConfig(s.name, { cols: [...s.columns] })}
+                            <button onClick={() => updateConfig(s.name, { cols: [...derived.columns] })}
                               className="text-xs text-indigo-600 hover:underline">Select all</button>
                             <button onClick={() => updateConfig(s.name, { cols: [] })}
                               className="text-xs text-gray-400 hover:underline">Clear</button>
                           </div>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {s.columns.map(col => {
+                          {derived.columns.map(col => {
                             const on = cfg.cols.includes(col);
                             return (
                               <button key={col} onClick={() => toggleCol(s.name, col)}
@@ -606,7 +659,7 @@ export default function AnalysisTab() {
                       {/* Data preview */}
                       {cfg.cols.length > 0 && (
                         <div>
-                          <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Preview — first 5 rows of selection</p>
+                          <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide mb-2">Preview — first 5 data rows</p>
                           <div className="overflow-x-auto rounded border border-gray-200">
                             <table className="text-xs w-full">
                               <thead>
@@ -617,9 +670,9 @@ export default function AnalysisTab() {
                                 </tr>
                               </thead>
                               <tbody>
-                                {s.rows.slice(cfg.rowStart - 1, cfg.rowStart + 4).map((row, ri) => (
+                                {derived.dataRows.slice(cfg.rowStart - 1, cfg.rowStart + 4).map((row, ri) => (
                                   <tr key={ri} className="border-b border-gray-50 hover:bg-gray-50">
-                                    {s.columns.map((col, ci) => cfg.cols.includes(col) ? (
+                                    {derived.columns.map((col, ci) => cfg.cols.includes(col) ? (
                                       <td key={ci} className="px-2 py-1 text-gray-700 whitespace-nowrap max-w-[180px] truncate">{String(row[ci] ?? "")}</td>
                                     ) : null)}
                                   </tr>
@@ -813,6 +866,11 @@ export default function AnalysisTab() {
       {/* ── REVENUE POTENTIAL ─── */}
       {(analysis.revenue_potential?.length ?? 0) > 0 && (
         <Section icon="💰" title="Revenue Potential" items={analysis.revenue_potential!} color="green" bullet="→" />
+      )}
+
+      {/* ── IMPROVEMENT PLANS ─── */}
+      {(analysis.improvement_plans?.length ?? 0) > 0 && (
+        <Section icon="🛠️" title="Improvement Plans" items={analysis.improvement_plans!} color="amber" bullet="→" />
       )}
 
       {/* ── OPPORTUNITIES + RISKS ─── */}

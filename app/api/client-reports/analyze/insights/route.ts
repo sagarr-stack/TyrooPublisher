@@ -85,7 +85,18 @@ Rules:
 - risks: 2-4 risks with specific publisher/brand names where possible
 - recommendations: 5-7 actionable recommendations tied to publishers, brands, or funnel gaps
 - todos: 5-7 priority-tagged action items with owner-ready language
-- charts: suggest 4-5 charts; ALWAYS include a publisher-wise chart and a brand/campaign-wise chart; x_key and y_key must be EXACT column names from the data; set is_monetary:true when y_key contains revenue/amount/value/sales/spend/budget/cost/earnings/commission/payout`;
+- charts: suggest 4-5 charts; ALWAYS include a publisher-wise chart and a brand/campaign-wise chart; x_key and y_key must be EXACT column names from the data; set is_monetary:true when y_key contains revenue/amount/value/sales/spend/budget/cost/earnings/commission/payout
+
+ADDITIONAL REQUIRED SECTIONS — add these fields to the JSON (same level as the others above):
+"improvement_plans": ["specific named action plan per publisher or client with current metric, target metric, timeline, and expected ₹ or % impact", "..."]
+
+DEEPER ANALYSIS RULES:
+- key_metrics (8-10): MUST include Clicks, Leads, CTL% (leads/clicks×100), Acquisitions, L2A% (acquisitions/leads×100), Revenue ₹, Cost ₹, Margin ₹, Margin%. Do not omit any that have matching data.
+- key_findings (6-8): Name every publisher and brand with actual numbers. Cover the full funnel: click → lead → acquisition. E.g. "Of 50K clicks, only 1,800 became leads (CTL 3.6%); Publisher X drove 900 of those at CTL 5.1% while Publisher Y drove only 80 at CTL 0.9%".
+- publisher_analysis (6-10): For EACH publisher AND sub_id where data exists — state clicks, leads, CTL%, acquisitions, L2A%, revenue ₹, cost ₹, margin %. Rank them and flag outliers: top-3 (scale these) and bottom-3 (fix or pause).
+- brand_performance (5-8): For EACH brand/campaign/client — clicks, leads, CTL%, revenue ₹, cost ₹, margin %. Rank by ROI. Flag loss-making or thin-margin brands.
+- revenue_potential (4-5): Quantified scenarios. E.g. "Publisher C has CTL 0.8% vs network avg 3.1% on 8,000 clicks. Lifting to avg = +184 leads; at CPL ₹800 that's ₹1.47L extra monthly". Use real averages from the data.
+- improvement_plans (5-7): Named, measurable plans. E.g. "Publisher D sub_id XYZ: CTL 1.1% → target 2.5% via landing page fix. Expected: +140 leads/month = ₹1.1L revenue uplift within 30 days". Include brand-level plans too (margin improvement, budget reallocation).`;
 
   const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
     method: "POST",
@@ -125,7 +136,7 @@ Rules:
         note: toRupee(m.note),
       }));
     }
-    for (const field of ["key_findings","performance_insights","publisher_analysis","brand_performance","revenue_potential","opportunities","risks","recommendations"]) {
+    for (const field of ["key_findings","performance_insights","publisher_analysis","brand_performance","revenue_potential","improvement_plans","opportunities","risks","recommendations"]) {
       analysis[field] = sanitiseStrings(analysis[field]);
     }
 
