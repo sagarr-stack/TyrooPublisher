@@ -469,9 +469,15 @@ export default function AnalysisTab() {
   function getSheetDerived(s: ParsedSheet, cfg: SheetConfig) {
     const raw = s.rawRows ?? [s.columns, ...s.rows];
     const headerIdx = Math.max(0, (cfg.headerRow ?? 1) - 1);
-    const columns = (raw[headerIdx] ?? []).map(c => String(c ?? "").trim()).filter(Boolean);
+    const rawHeader = raw[headerIdx] ?? [];
+    // Keep original column positions — don't compress after filtering so row[origIdx] is always correct
+    const colEntries = rawHeader
+      .map((c, origIdx) => ({ name: String(c ?? "").trim(), origIdx }))
+      .filter(e => e.name);
+    const columns = colEntries.map(e => e.name);
+    const colOriginalIdxs = colEntries.map(e => e.origIdx);
     const dataRows = raw.slice(headerIdx + 1).filter(r => r.some(v => v !== null && v !== ""));
-    return { columns, dataRows, total: dataRows.length };
+    return { columns, dataRows, total: dataRows.length, colOriginalIdxs };
   }
 
   function changeHeaderRow(name: string, headerRow: number, s: ParsedSheet) {
@@ -530,10 +536,13 @@ export default function AnalysisTab() {
       .map(s => {
         const cfg = sheetConfigs[s.name];
         if (!cfg) return { name: s.name, columns: s.columns, rows: s.rows, totalRows: s.totalRows };
-        const { columns: allCols, dataRows } = getSheetDerived(s, cfg);
-        const colIdxs = allCols.map((c, i) => (cfg.cols.includes(c) ? i : -1)).filter(i => i >= 0);
-        const columns = colIdxs.map(i => allCols[i]);
-        const rows = dataRows.slice(cfg.rowStart - 1, cfg.rowEnd).map(row => colIdxs.map(i => row[i] ?? null));
+        const { columns: allCols, dataRows, colOriginalIdxs } = getSheetDerived(s, cfg);
+        // Map selected column names → their original raw-row positions
+        const selected = allCols
+          .map((c, i) => cfg.cols.includes(c) ? { name: c, rawIdx: colOriginalIdxs[i] } : null)
+          .filter(Boolean) as { name: string; rawIdx: number }[];
+        const columns = selected.map(e => e.name);
+        const rows = dataRows.slice(cfg.rowStart - 1, cfg.rowEnd).map(row => selected.map(e => row[e.rawIdx] ?? null));
         return { name: s.name, columns, rows, totalRows: rows.length };
       });
 
@@ -692,9 +701,21 @@ export default function AnalysisTab() {
                             <p className="text-xs font-semibold text-gray-600 uppercase tracking-wide">Preview</p>
                             <div className="flex items-center gap-2">
                               <span className="text-xs text-gray-500">Header row:</span>
-                              <input type="number" min={1} max={Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1)} value={cfg.headerRow}
-                                onChange={e => changeHeaderRow(s.name, Math.max(1, parseInt(e.target.value) || 1), s)}
-                                className="input w-16 text-center py-0.5 text-xs" />
+                              {/* key remounts on external changes; onBlur-only means typing never resets the preview */}
+                              <input
+                                key={cfg.headerRow}
+                                type="number"
+                                min={1}
+                                max={Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1)}
+                                defaultValue={cfg.headerRow}
+                                onBlur={e => {
+                                  const v = parseInt(e.target.value);
+                                  const clamped = Math.max(1, Math.min(Math.max(1, (s.rawRows?.length ?? s.totalRows + 1) - 1), isNaN(v) ? cfg.headerRow : v));
+                                  if (clamped !== cfg.headerRow) changeHeaderRow(s.name, clamped, s);
+                                  else e.target.value = String(cfg.headerRow);
+                                }}
+                                className="input w-16 text-center py-0.5 text-xs"
+                              />
                               {cfg.headerRow !== 1 && (
                                 <button onClick={() => changeHeaderRow(s.name, 1, s)}
                                   className="text-xs text-gray-400 hover:text-gray-600 underline">Reset</button>
@@ -714,7 +735,9 @@ export default function AnalysisTab() {
                                 {derived.dataRows.slice(cfg.rowStart - 1, cfg.rowStart + 4).map((row, ri) => (
                                   <tr key={ri} className="border-b border-gray-50 hover:bg-gray-50">
                                     {derived.columns.map((col, ci) => cfg.cols.includes(col) ? (
-                                      <td key={ci} className="px-2 py-1 text-gray-700 whitespace-nowrap max-w-[180px] truncate">{String(row[ci] ?? "")}</td>
+                                      <td key={ci} className="px-2 py-1 text-gray-700 whitespace-nowrap max-w-[180px] truncate">
+                                        {String(row[derived.colOriginalIdxs[ci]] ?? "")}
+                                      </td>
                                     ) : null)}
                                   </tr>
                                 ))}
