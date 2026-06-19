@@ -450,7 +450,9 @@ export default function AnalysisTab() {
   const fileRef = useRef<HTMLInputElement>(null);
 
   function initConfig(sheet: ParsedSheet): SheetConfig {
-    return { headerRow: 1, rowStart: 1, rowEnd: sheet.totalRows, cols: [...sheet.columns] };
+    const raw = sheet.rawRows ?? [sheet.columns.map(c => c ?? null), ...sheet.rows];
+    const entries = parseHeaderRow(raw[0] ?? []);
+    return { headerRow: 1, rowStart: 1, rowEnd: sheet.totalRows, cols: entries.map(e => e.name) };
   }
 
   function updateConfig(name: string, patch: Partial<SheetConfig>) {
@@ -466,25 +468,40 @@ export default function AnalysisTab() {
     });
   }
 
+  // Parses a raw header row handling two pivot-table problems:
+  // 1. Merged-cell nulls — forward-fill from the last real value so every
+  //    column gets a name (e.g. [null,"Brand A",null] → ["","Brand A","Brand A"])
+  // 2. Duplicate names — appends " (2)", " (3)" so each column is unique and
+  //    toggle / select-all work correctly without stomping sibling columns
+  function parseHeaderRow(rawRow: (string | number | null)[]): { name: string; origIdx: number }[] {
+    let last = "";
+    const nameCounts: Record<string, number> = {};
+    return rawRow.map((c, origIdx) => {
+      const s = String(c ?? "").trim();
+      if (s) last = s;
+      const base = s || last; // forward-fill blank / merged cells
+      if (!base) return null; // still blank at the start of the row — skip
+      nameCounts[base] = (nameCounts[base] ?? 0) + 1;
+      const n = nameCounts[base];
+      return { name: n === 1 ? base : `${base} (${n})`, origIdx };
+    }).filter(Boolean) as { name: string; origIdx: number }[];
+  }
+
   function getSheetDerived(s: ParsedSheet, cfg: SheetConfig) {
     const raw = s.rawRows ?? [s.columns, ...s.rows];
     const headerIdx = Math.max(0, (cfg.headerRow ?? 1) - 1);
-    const rawHeader = raw[headerIdx] ?? [];
-    // Keep original column positions — don't compress after filtering so row[origIdx] is always correct
-    const colEntries = rawHeader
-      .map((c, origIdx) => ({ name: String(c ?? "").trim(), origIdx }))
-      .filter(e => e.name);
-    const columns = colEntries.map(e => e.name);
-    const colOriginalIdxs = colEntries.map(e => e.origIdx);
+    const entries = parseHeaderRow(raw[headerIdx] ?? []);
+    const columns = entries.map(e => e.name);
+    const colOriginalIdxs = entries.map(e => e.origIdx);
     const dataRows = raw.slice(headerIdx + 1).filter(r => r.some(v => v !== null && v !== ""));
     return { columns, dataRows, total: dataRows.length, colOriginalIdxs };
   }
 
   function changeHeaderRow(name: string, headerRow: number, s: ParsedSheet) {
     const raw = s.rawRows ?? [s.columns, ...s.rows];
-    const headerIdx = Math.max(0, headerRow - 1);
-    const newCols = (raw[headerIdx] ?? []).map(c => String(c ?? "").trim()).filter(Boolean);
-    const newTotal = raw.slice(headerIdx + 1).filter(r => r.some(v => v !== null && v !== "")).length;
+    const entries = parseHeaderRow(raw[Math.max(0, headerRow - 1)] ?? []);
+    const newCols = entries.map(e => e.name);
+    const newTotal = raw.slice(headerRow).filter(r => r.some(v => v !== null && v !== "")).length;
     setSheetConfigs(prev => ({
       ...prev,
       [name]: { headerRow, rowStart: 1, rowEnd: newTotal, cols: newCols },
