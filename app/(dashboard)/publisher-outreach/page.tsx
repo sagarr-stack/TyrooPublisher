@@ -665,7 +665,7 @@ function PublishersTable({
     return true;
   });
 
-  const cities = [...new Set(publishers.map(p => p.city).filter(Boolean))].sort();
+  const cities = Array.from(new Set(publishers.map(p => p.city).filter(Boolean))).sort();
 
   function exportCSV() {
     exportToCSV(filtered.map(p => ({
