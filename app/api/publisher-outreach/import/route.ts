@@ -27,9 +27,21 @@ export async function POST(req: NextRequest) {
   let updated = 0, created = 0, skipped = 0;
   const errors: string[] = [];
 
-  type Row = { companyName: string; contactName: string | null; emailId: string | null; phoneNumber: string | null; website: string | null; vertical: string | null; trafficType: string | null; stage: string | null; priority: string | null; notes: string | null; followUpDate: Date | null; lastContact: Date | null; };
+  type Row = {
+    companyName: string; contactName: string | null; emailId: string | null;
+    phoneNumber: string | null; website: string | null; vertical: string | null;
+    trafficType: string | null; category: string | null; city: string | null;
+    preferredModel: string | null; fitScore: number | null;
+    stage: string | null; priority: string | null; notes: string | null;
+    followUpDate: Date | null; lastContact: Date | null;
+  };
   const createData: (Row & { createdById: string })[] = [];
   const updateItems: { id: string; data: Row }[] = [];
+
+  function numOrNull(v: unknown): number | null {
+    const n = Number(v);
+    return (v !== null && v !== "" && !isNaN(n)) ? n : null;
+  }
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
@@ -48,6 +60,10 @@ export async function POST(req: NextRequest) {
       website: strOrNull(row.website),
       vertical: strOrNull(row.vertical),
       trafficType: strOrNull(row.trafficType),
+      category: strOrNull(row.category),
+      city: strOrNull(row.city),
+      preferredModel: strOrNull(row.preferredModel),
+      fitScore: numOrNull(row.fitScore),
       stage: strOrNull(row.stage),
       priority: strOrNull(row.priority),
       notes: strOrNull(row.notes),

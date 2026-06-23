@@ -182,11 +182,21 @@ model PublisherOutreach {
   website      String?
   vertical     String?
   trafficType  String?
+  // BD Pipeline fields
+  category     String?
+  city         String?
+  preferredModel String?
+  fitScore     Int?
   stage        String?
   priority     String?
   notes        String?
   followUpDate DateTime?
   lastContact  DateTime?
+  // Compliance checklist
+  rbiAcknowledged    Boolean   @default(false)
+  irdaiCompliant     Boolean   @default(false)
+  fraudClauseSigned  Boolean   @default(false)
+  leadQualitySlaAgreed Boolean @default(false)
   createdById  String
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
