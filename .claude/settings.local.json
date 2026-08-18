@@ -10,7 +10,32 @@
       "Read(//usr/**)",
       "Read(//Users/sagar/.local/**)",
       "Read(//Users/sagar/**)",
-      "Bash(python3 -m json.tool)"
+      "Bash(python3 -m json.tool)",
+      "Bash(ls -la /proc/86962/exe 2>/dev/null || lsof -p 86962 2>/dev/null | grep \"node\\\\b\" | head -3)",
+      "Read(//proc/86962/**)",
+      "Bash(gh auth *)",
+      "Bash(which vercel *)",
+      "Read(//Users/sagar/.npm/bin/**)",
+      "Bash(ls /Users/sagar/Development/)",
+      "Read(//Users/sagar/Development/**)",
+      "Bash(cp \"/Users/sagar/Development/TyrooPublisher/app/api/timesheets/entries/[id]/route.ts\" \"/Users/sagar/Development/TyrooTimeSheet/app/api/timesheets/entries/[id]/route.ts\")",
+      "Bash(cp \"/Users/sagar/Development/TyrooPublisher/app/api/timesheets/dropdowns/[id]/route.ts\" \"/Users/sagar/Development/TyrooTimeSheet/app/api/timesheets/dropdowns/[id]/route.ts\")",
+      "Bash(cp /Users/sagar/Development/TyrooPublisher/app/api/auth/signup/route.ts /Users/sagar/Development/TyrooTimeSheet/app/api/auth/signup/route.ts *)",
+      "Bash(brew --version)",
+      "Read(//opt/homebrew/**)",
+      "Bash(grep -E \"^\\(node|npm|npx|gh|vercel|git\\)$\")",
+      "Bash(git config *)",
+      "Bash(grep -E \"^\\(node|npm|npx|gh|vercel|git|brew\\)$\")",
+      "Read(//usr/bin/**)",
+      "Bash(grep -E \"^\\(node|npm|git|python\\)$\")",
+      "Bash(/usr/bin/git --version)",
+      "Read(//opt/pmk/env/global/**)",
+      "Bash(grep -E \"^\\(node|npm|npx|gh|vercel|brew\\)$\")",
+      "Bash(/opt/pmk/env/global/bin/node --version)",
+      "Bash(find /Users/sagar -name \"node\" -type f 2>/dev/null | head -5 *)"
+    ],
+    "additionalDirectories": [
+      "/Users/sagar/Development/TyrooPublisher/app/api/auth/[...nextauth]"
     ]
   }
 }

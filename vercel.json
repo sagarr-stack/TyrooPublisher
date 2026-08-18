@@ -1,5 +1,11 @@
 {
   "name": "tyroo-publisher-tracker",
   "buildCommand": "npx prisma generate && npx prisma db push && next build",
-  "installCommand": "npm install --legacy-peer-deps"
+  "installCommand": "npm install --legacy-peer-deps",
+  "crons": [
+    {
+      "path": "/api/cron/timesheet-reminder",
+      "schedule": "0 5 * * 1-5"
+    }
+  ]
 }

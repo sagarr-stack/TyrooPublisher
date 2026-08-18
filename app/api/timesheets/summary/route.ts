@@ -3,7 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 
-const WORK_MINUTES_PER_DAY = 450; // 7.5 hours (8.5h total - 1h lunch)
+const WORK_MINUTES_PER_DAY = 450;
 const NON_WORKING = ["Leave", "Holiday", "Weekend"];
 
 // GET /api/timesheets/summary?userId=&month=YYYY-MM&mode=single|team
@@ -12,7 +12,7 @@ export async function GET(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { searchParams } = new URL(req.url);
-  const month = searchParams.get("month"); // YYYY-MM
+  const month = searchParams.get("month");
   const mode = searchParams.get("mode") || "single";
   const userId = searchParams.get("userId") || session.user.id;
 
@@ -23,7 +23,6 @@ export async function GET(req: NextRequest) {
   const endDate = new Date(Date.UTC(year, mon, 1));
 
   if (mode === "team") {
-    // All users summary
     const users = await prisma.user.findMany({
       where: { status: 1 },
       select: { id: true, name: true, email: true },
@@ -37,14 +36,13 @@ export async function GET(req: NextRequest) {
           include: { entries: true },
           orderBy: { workDate: "asc" },
         });
-        return buildUserSummary(u, days);
+        return buildUserSummary(u, days, startDate, endDate);
       })
     );
 
     return NextResponse.json(results);
   }
 
-  // Single user
   const userRecord = await prisma.user.findUnique({
     where: { id: userId },
     select: { id: true, name: true, email: true },
@@ -56,7 +54,7 @@ export async function GET(req: NextRequest) {
     orderBy: { workDate: "asc" },
   });
 
-  return NextResponse.json(buildUserSummary(userRecord || { id: userId, name: "Unknown", email: "" }, days));
+  return NextResponse.json(buildUserSummary(userRecord || { id: userId, name: "Unknown", email: "" }, days, startDate, endDate));
 }
 
 function buildUserSummary(
@@ -65,11 +63,35 @@ function buildUserSummary(
     id: string;
     workDate: Date;
     status: string;
-    entries: Array<{ timeMinutes: number; accountName: string | null; activity: string | null }>;
-  }>
+    entries: Array<{
+      timeMinutes: number;
+      accountName: string | null;
+      activity: string | null;
+      publisher: string | null;
+    }>;
+  }>,
+  startDate: Date,
+  endDate: Date
 ) {
+  // All weekdays (Mon–Fri) in the month regardless of whether user has records
+  const allWeekdays = new Set<string>();
+  const cur = new Date(startDate);
+  while (cur < endDate) {
+    const dow = cur.getUTCDay();
+    if (dow !== 0 && dow !== 6) allWeekdays.add(cur.toISOString().slice(0, 10));
+    cur.setUTCDate(cur.getUTCDate() + 1);
+  }
+
+  // Weekdays the user has explicitly marked as non-working (Leave / Holiday)
+  const nonWorkingWeekdays = days.filter((d) => {
+    const dow = new Date(d.workDate).getUTCDay();
+    return NON_WORKING.includes(d.status) && dow !== 0 && dow !== 6;
+  }).length;
+
+  const workingDayCount = allWeekdays.size - nonWorkingWeekdays;
+  const totalTargetMinutes = workingDayCount * WORK_MINUTES_PER_DAY;
+
   const workingDays = days.filter((d) => !NON_WORKING.includes(d.status));
-  const totalTargetMinutes = workingDays.length * WORK_MINUTES_PER_DAY;
   const totalLoggedMinutes = workingDays.reduce(
     (sum, d) => sum + d.entries.reduce((s, e) => s + e.timeMinutes, 0),
     0
@@ -88,25 +110,31 @@ function buildUserSummary(
     };
   });
 
-  // Activity breakdown
   const activityMap: Record<string, number> = {};
+  const accountMap: Record<string, number> = {};
+  const publisherMap: Record<string, number> = {};
+
   for (const d of workingDays) {
     for (const e of d.entries) {
-      const key = e.activity || "Unspecified";
-      activityMap[key] = (activityMap[key] || 0) + e.timeMinutes;
+      const act = e.activity || "Unspecified";
+      activityMap[act] = (activityMap[act] || 0) + e.timeMinutes;
+      if (e.accountName) accountMap[e.accountName] = (accountMap[e.accountName] || 0) + e.timeMinutes;
+      if (e.publisher) publisherMap[e.publisher] = (publisherMap[e.publisher] || 0) + e.timeMinutes;
     }
   }
-  const topActivities = Object.entries(activityMap)
-    .map(([activity, minutes]) => ({ activity, minutes }))
-    .sort((a, b) => b.minutes - a.minutes);
+
+  const sort = (m: Record<string, number>, key: string) =>
+    Object.entries(m).map(([k, minutes]) => ({ [key]: k, minutes })).sort((a, b) => (b.minutes as number) - (a.minutes as number));
 
   return {
     user,
-    workingDayCount: workingDays.length,
+    workingDayCount,
     totalTargetMinutes,
     totalLoggedMinutes,
     balanceMinutes: totalLoggedMinutes - totalTargetMinutes,
     dailyBreakdown,
-    topActivities,
+    topActivities: sort(activityMap, "activity") as { activity: string; minutes: number }[],
+    topAccounts: sort(accountMap, "accountName") as { accountName: string; minutes: number }[],
+    topPublishers: sort(publisherMap, "publisher") as { publisher: string; minutes: number }[],
   };
 }

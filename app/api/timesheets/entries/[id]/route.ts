@@ -9,16 +9,18 @@ export async function PUT(req: NextRequest, { params }: { params: { id: string }
 
   const body = await req.json();
 
+  const data: Record<string, unknown> = {};
+  if (body.accountName !== undefined) data.accountName = body.accountName?.trim() || null;
+  if (body.activity !== undefined) data.activity = body.activity?.trim() || null;
+  if (body.timeMinutes !== undefined) data.timeMinutes = Number(body.timeMinutes) || 0;
+  if (body.publisher !== undefined) data.publisher = body.publisher?.trim() || null;
+  if (body.publisherNames !== undefined) data.publisherNames = body.publisherNames?.trim() || null;
+  if (body.notes !== undefined) data.notes = body.notes?.trim() || null;
+  if (body.sortOrder !== undefined) data.sortOrder = Number(body.sortOrder);
+
   const entry = await prisma.timesheetEntry.update({
     where: { id: params.id },
-    data: {
-      accountName: body.accountName?.trim() || null,
-      activity: body.activity?.trim() || null,
-      timeMinutes: Number(body.timeMinutes) || 0,
-      publisher: body.publisher?.trim() || null,
-      publisherNames: body.publisherNames?.trim() || null,
-      notes: body.notes?.trim() || null,
-    },
+    data,
   });
 
   return NextResponse.json(entry);

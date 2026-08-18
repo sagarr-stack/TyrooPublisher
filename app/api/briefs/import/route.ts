@@ -27,7 +27,17 @@ export async function POST(req: NextRequest) {
   let updated = 0, created = 0, skipped = 0;
   const errors: string[] = [];
 
-  type Row = { client: string; salesPOC: string; campaign: string; agency: string | null; briefDate: Date | null; emailSubject: string | null; model: string | null; kpi: string | null; monthlyBudget: string | null; duration: string | null; feasibilityCheck: string | null; briefStatus: string | null; };
+  type Row = {
+    client: string; salesPOC: string; campaign: string;
+    agency: string | null; briefDate: Date | null; emailSubject: string | null;
+    model: string | null; kpi: string | null; monthlyBudget: string | null;
+    duration: string | null; channels: string | null; targeting: string | null;
+    clientBrief: string | null; publisherBrief: string | null; publisherBriefSent: string | null;
+    feasibilityCheck: string | null; briefRevertDate: Date | null; planSharedDate: Date | null;
+    commentsPubTeam: string | null; campaignStartedDate: Date | null;
+    commentsSalesTeam: string | null; briefStatus: string | null;
+    trackierIdIfLive: string | null; trackerId: string | null;
+  };
   const createData: (Row & { createdById: string })[] = [];
   const updateItems: { id: string; data: Row }[] = [];
 
@@ -52,8 +62,20 @@ export async function POST(req: NextRequest) {
       kpi: strOrNull(row.kpi),
       monthlyBudget: strOrNull(row.monthlyBudget),
       duration: strOrNull(row.duration),
+      channels: strOrNull(row.channels),
+      targeting: strOrNull(row.targeting),
+      clientBrief: strOrNull(row.clientBrief),
+      publisherBrief: strOrNull(row.publisherBrief),
+      publisherBriefSent: strOrNull(row.publisherBriefSent),
       feasibilityCheck: strOrNull(row.feasibilityCheck),
+      briefRevertDate: toDate(row.briefRevertDate),
+      planSharedDate: toDate(row.planSharedDate),
+      commentsPubTeam: strOrNull(row.commentsPubTeam),
+      campaignStartedDate: toDate(row.campaignStartedDate),
+      commentsSalesTeam: strOrNull(row.commentsSalesTeam),
       briefStatus: strOrNull(row.briefStatus),
+      trackierIdIfLive: strOrNull(row.trackierIdIfLive),
+      trackerId: strOrNull(row.trackerId),
     };
 
     if (mode === "update" && isRealId(row.id)) {

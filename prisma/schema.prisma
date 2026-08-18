@@ -30,8 +30,23 @@ model User {
   createdMeetings  MeetingMinutes[]
   meetingAttendances MeetingAttendee[]
   timesheetDays    TimesheetDay[]
+  calendarToken    GoogleCalendarToken?
 
   @@map("users")
+}
+
+model GoogleCalendarToken {
+  id           String   @id @default(cuid())
+  userId       String   @unique
+  accessToken  String
+  refreshToken String
+  expiryDate   DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("google_calendar_tokens")
 }
 
 model Publisher {
@@ -422,12 +437,14 @@ model TimesheetEntry {
   publisher      String?
   publisherNames String?
   notes          String?
+  googleEventId  String?
   sortOrder      Int      @default(0)
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
   day TimesheetDay @relation(fields: [dayId], references: [id], onDelete: Cascade)
 
+  @@unique([dayId, googleEventId])
   @@map("timesheet_entries")
 }
 

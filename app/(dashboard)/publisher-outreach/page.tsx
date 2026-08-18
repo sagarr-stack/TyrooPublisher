@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useState, useRef } from "react";
-import { exportToCSV } from "@/lib/export";
+import ImportExportBar from "@/components/ImportExportBar";
+import { exportToCSV, exportToExcel } from "@/lib/export";
 
 // ── Constants ──────────────────────────────────────────────────────────────
 
@@ -9,7 +10,7 @@ const PIPELINE_STAGES = [
   "To Contact", "Contacted", "Meeting Scheduled", "Negotiation", "Onboarded", "Paused",
 ] as const;
 const ALL_STAGES = [...PIPELINE_STAGES, "Rejected"] as const;
-type Tab = "pipeline" | "publishers" | "templates" | "dashboard";
+type Tab = "pipeline" | "publishers" | "outreach" | "classic" | "templates" | "dashboard";
 
 const CATEGORIES = ["", "Cashback/Rewards", "Comparison", "Affiliate Networks", "Content/Blog", "Email/SMS", "Media Buyers", "Incentive"];
 const VERTICALS  = ["", "Finance", "Insurance", "E-commerce", "Gaming", "Education", "Health", "Travel", "Other"];
@@ -465,6 +466,13 @@ export default function PublisherBDPage() {
   const [modelF,     setModelF]     = useState("");
   const [priorityF,  setPriorityF]  = useState("");
   const [highlight,  setHighlight]  = useState<string | null>(null);
+  const [selected,   setSelected]   = useState<Set<number>>(new Set());
+  const [importing,  setImporting]  = useState(false);
+  const [outSearch,  setOutSearch]  = useState("");
+  const [outStageF,  setOutStageF]  = useState("");
+  const [clsSearch,  setClsSearch]  = useState("");
+  const [clsStage,   setClsStage]   = useState("");
+  const [clsPri,     setClsPri]     = useState("");
   const migrated = useRef(false);
 
   // ── Load ──────────────────────────────────────────────────────────────────
@@ -571,6 +579,25 @@ export default function PublisherBDPage() {
     setSaving(false);
   }
 
+  async function bulkArchive() {
+    if (!selected.size || !confirm(`Archive ${selected.size} record${selected.size !== 1 ? "s" : ""}?`)) return;
+    const idxList = Array.from(selected).sort((a, b) => b - a);
+    const ids = idxList.map(i => rows[i].id).filter(Boolean);
+    if (ids.length > 0) {
+      await fetch("/api/publisher-outreach/bulk", { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+    }
+    setRows(prev => prev.filter((_, i) => !selected.has(i)));
+    setSelected(new Set());
+  }
+
+  async function handleImport(importedRows: Record<string, unknown>[], mode: "update" | "create") {
+    setImporting(true);
+    const res = await fetch("/api/publisher-outreach/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rows: importedRows, mode }) });
+    setImporting(false);
+    await load();
+    return res.ok ? res.json() : undefined;
+  }
+
   function addRow() {
     setTab("publishers");
     const idx = rows.length;
@@ -636,6 +663,8 @@ export default function PublisherBDPage() {
   const TABS: { id: Tab; label: string; icon: string }[] = [
     { id: "pipeline",   label: "Pipeline",   icon: "🗂" },
     { id: "publishers", label: "Publishers", icon: "🏢" },
+    { id: "outreach",   label: "BD Outreach",icon: "📋" },
+    { id: "classic",    label: "Classic View",icon: "🗒" },
     { id: "templates",  label: "Templates",  icon: "✉️" },
     { id: "dashboard",  label: "Dashboard",  icon: "📊" },
   ];
@@ -658,13 +687,22 @@ export default function PublisherBDPage() {
         </div>
       </div>
 
-      {/* Stage pills */}
+      {/* Stage pills — click to filter the active table tab */}
       <div className="flex flex-wrap gap-2">
         {ALL_STAGES.map(s => {
-          const n = rows.filter(r => r.stage === s).length;
+          const n      = rows.filter(r => r.stage === s).length;
+          const active = (tab === "publishers" && stageF === s) || (tab === "outreach" && outStageF === s);
           return (
-            <button key={s} onClick={() => { setTab("publishers"); setStageF(stageF === s ? "" : s); }}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${STAGE_COLOR[s] ?? "bg-gray-100 text-gray-600 border-gray-300"} ${stageF === s ? "ring-2 ring-offset-1 ring-blue-400" : ""}`}>
+            <button key={s} onClick={() => {
+              if (tab === "pipeline" || tab === "templates" || tab === "dashboard") {
+                setTab("outreach"); setOutStageF(s);
+              } else if (tab === "publishers") {
+                setStageF(stageF === s ? "" : s);
+              } else {
+                setOutStageF(outStageF === s ? "" : s);
+              }
+            }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all ${STAGE_COLOR[s] ?? "bg-gray-100 text-gray-600 border-gray-300"} ${active ? "ring-2 ring-offset-1 ring-blue-400" : ""}`}>
               {s} <span className="font-bold">{n}</span>
             </button>
           );
@@ -672,10 +710,10 @@ export default function PublisherBDPage() {
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1 border-b border-gray-200">
+      <div className="flex gap-1 border-b border-gray-200 overflow-x-auto">
         {TABS.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors
+            className={`flex-shrink-0 flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors
               ${tab === t.id ? "border-blue-600 text-blue-700" : "border-transparent text-gray-500 hover:text-gray-700"}`}>
             <span>{t.icon}</span> {t.label}
           </button>
@@ -807,6 +845,292 @@ export default function PublisherBDPage() {
               </div>
             </div>
           )}
+
+          {/* ── BD Outreach tab — original simple table view ── */}
+          {tab === "outreach" && (() => {
+            const OUTREACH_STAGES = ["Lead", "Contacted", "Interested", "Negotiating", "Onboarded", "Rejected"];
+            const stageColorOld: Record<string, string> = {
+              Onboarded: "badge-green", Rejected: "badge-red",
+              Interested: "badge-blue", Negotiating: "badge-blue",
+            };
+            const priBadge: Record<string, string> = { High: "badge-red", Medium: "badge-yellow", Low: "badge-gray" };
+
+            const outFiltered = rows.map((r, i) => i).filter(i => {
+              const r = rows[i];
+              const q = outSearch.toLowerCase();
+              if (q && !r.companyName.toLowerCase().includes(q) && !r.contactName.toLowerCase().includes(q) && !r.emailId.toLowerCase().includes(q)) return false;
+              if (outStageF && r.stage !== outStageF) return false;
+              return true;
+            });
+
+            const allSel = outFiltered.length > 0 && outFiltered.every(i => selected.has(i));
+
+            function outAddRow() {
+              const idx = rows.length;
+              setRows(prev => [...prev, blank()]);
+              setEditingSet(prev => new Set(Array.from(prev).concat(idx)));
+            }
+
+            function handleExportExcel() {
+              exportToExcel(rows.filter(r => r.id).map(r => ({
+                id: r.id, companyName: r.companyName, contactName: r.contactName,
+                emailId: r.emailId, phoneNumber: r.phoneNumber, website: r.website,
+                vertical: r.vertical, trafficType: r.trafficType, stage: r.stage,
+                priority: r.priority, notes: r.notes,
+                followUpDate: r.followUpDate, lastContact: r.lastContact,
+              })), "publisher_outreach");
+            }
+
+            function handleExportCSV2() {
+              exportToCSV(rows.filter(r => r.id).map(r => ({
+                id: r.id, companyName: r.companyName, contactName: r.contactName,
+                emailId: r.emailId, stage: r.stage, priority: r.priority,
+              })), "publisher_outreach");
+            }
+
+            return (
+              <div className="space-y-4">
+                {/* Stage count cards */}
+                <div className="grid grid-cols-3 lg:grid-cols-6 gap-3">
+                  {[...OUTREACH_STAGES, ...ALL_STAGES].filter((v, i, a) => a.indexOf(v) === i).map(s => {
+                    const count = rows.filter(r => r.stage === s).length;
+                    if (count === 0) return null;
+                    return (
+                      <button key={s} onClick={() => setOutStageF(outStageF === s ? "" : s)}
+                        className={`card p-3 text-center transition-all hover:shadow-md ${outStageF === s ? "ring-2 ring-blue-500" : ""}`}>
+                        <p className="text-lg font-bold text-gray-800">{count}</p>
+                        <p className="text-xs text-gray-500">{s}</p>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Search + filters + Import/Export */}
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div className="flex items-center gap-2">
+                    <input className="input max-w-xs" placeholder="Search publishers…" value={outSearch} onChange={e => setOutSearch(e.target.value)} />
+                    <select className="select w-44" value={outStageF} onChange={e => setOutStageF(e.target.value)}>
+                      <option value="">All Stages</option>
+                      {[...OUTREACH_STAGES, ...ALL_STAGES].filter((v, i, a) => a.indexOf(v) === i).map(s => <option key={s}>{s}</option>)}
+                    </select>
+                  </div>
+                  <ImportExportBar onImport={handleImport} onExportExcel={handleExportExcel} onExportCSV={handleExportCSV2} templateEntity="publisher-outreach" importing={importing} />
+                </div>
+
+                {/* Bulk action bar */}
+                {selected.size > 0 && (
+                  <div className="flex items-center gap-3 bg-slate-800 text-white px-4 py-2.5 rounded-lg">
+                    <span className="text-sm font-medium">{selected.size} selected</span>
+                    <button onClick={bulkArchive} className="text-sm text-red-300 hover:text-red-200 font-medium">Archive selected</button>
+                    <button onClick={() => setSelected(new Set())} className="text-sm text-slate-400 hover:text-white ml-auto">Clear</button>
+                  </div>
+                )}
+
+                {/* Outreach table */}
+                <div className="card overflow-x-auto">
+                  <table className="w-full text-xs border-collapse" style={{ minWidth: "2400px" }}>
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-200">
+                        <th className="w-8 text-center px-2 py-2 text-gray-500 font-medium border-r border-gray-200">
+                          <input type="checkbox" checked={allSel}
+                            onChange={e => setSelected(e.target.checked ? new Set(outFiltered) : new Set())}
+                            className="w-3.5 h-3.5 rounded" />
+                        </th>
+                        {["ID","Company Name","Contact","Email","Phone","Website","Vertical","Traffic Type","Stage","Priority","Follow-up","Last Contact","Notes","Added By","Actions"].map(h => (
+                          <th key={h} className="min-w-[100px] text-left px-3 py-2 text-gray-500 font-medium border-r border-gray-200 whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {outFiltered.length === 0 ? (
+                        <tr><td colSpan={16} className="text-center py-10 text-gray-400">
+                          {rows.length === 0 ? 'No records — click "+ Add Row"' : "No results"}
+                        </td></tr>
+                      ) : outFiltered.map((idx, di) => {
+                        const r   = rows[idx];
+                        const isE = editingSet.has(idx);
+                        return (
+                          <tr key={idx} className={`border-b border-gray-100 ${isE ? "bg-blue-50/60" : r.dirty ? "bg-amber-50" : di % 2 === 0 ? "bg-white" : "bg-gray-50/40"} hover:bg-blue-50/30`}>
+                            <td className="text-center px-2 py-1.5 border-r border-gray-100">
+                              <input type="checkbox" checked={selected.has(idx)} onChange={() => setSelected(prev => { const s = new Set(prev); s.has(idx) ? s.delete(idx) : s.add(idx); return s; })} className="w-3.5 h-3.5 rounded" />
+                            </td>
+                            <td className="px-3 py-1.5 font-mono text-gray-400 border-r border-gray-100 whitespace-nowrap">
+                              {r.id ? r.id.slice(0, 8) + "…" : <span className="italic text-gray-300">new</span>}
+                            </td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[160px]">{isE ? <GI value={r.companyName} onChange={v => upd(idx,"companyName",v)} placeholder="Company name" /> : <Cell value={r.companyName} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">{isE ? <GI value={r.contactName} onChange={v => upd(idx,"contactName",v)} placeholder="Contact name" /> : <Cell value={r.contactName} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[170px]">{isE ? <GI value={r.emailId} onChange={v => upd(idx,"emailId",v)} placeholder="email@…" /> : <Cell value={r.emailId} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[120px]">{isE ? <GI value={r.phoneNumber} onChange={v => upd(idx,"phoneNumber",v)} placeholder="+91…" /> : <Cell value={r.phoneNumber} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">{isE ? <GI value={r.website} onChange={v => upd(idx,"website",v)} placeholder="https://…" /> : <Cell value={r.website} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">{isE ? <GS value={r.vertical} onChange={v => upd(idx,"vertical",v)} options={VERTICALS} /> : <Cell value={r.vertical} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[140px]">{isE ? <GI value={r.trafficType} onChange={v => upd(idx,"trafficType",v)} placeholder="Display, Native…" /> : <Cell value={r.trafficType} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">
+                              {isE ? <GS value={r.stage} onChange={v => upd(idx,"stage",v)} options={STAGE_OPTS} />
+                                : r.stage ? <span className={`badge ${stageColorOld[r.stage] ?? "badge-gray"}`}>{r.stage}</span> : <Cell value="" />}
+                            </td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[110px]">
+                              {isE ? <GS value={r.priority} onChange={v => upd(idx,"priority",v)} options={PRIORITIES} />
+                                : r.priority ? <span className={`badge ${priBadge[r.priority] ?? "badge-gray"}`}>{r.priority}</span> : <Cell value="" />}
+                            </td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">{isE ? <GI type="date" value={r.followUpDate} onChange={v => upd(idx,"followUpDate",v)} /> : <Cell value={r.followUpDate ? new Date(r.followUpDate).toLocaleDateString() : ""} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[130px]">{isE ? <GI type="date" value={r.lastContact} onChange={v => upd(idx,"lastContact",v)} /> : <Cell value={r.lastContact ? new Date(r.lastContact).toLocaleDateString() : ""} />}</td>
+                            <td className="px-2 py-1 border-r border-gray-100 min-w-[200px]">{isE ? <GI value={r.notes} onChange={v => upd(idx,"notes",v)} placeholder="Notes…" /> : <Cell value={r.notes} />}</td>
+                            <td className="px-3 py-1.5 text-gray-400 border-r border-gray-100 whitespace-nowrap min-w-[100px]">{r.addedBy || "—"}</td>
+                            <td className="px-2 py-1.5 text-center min-w-[110px]">
+                              {isE ? (
+                                <div className="flex items-center justify-center gap-1">
+                                  <button onClick={() => saveRow(idx)} disabled={saving} className="btn-primary btn-sm !py-0.5 !px-2 text-xs">Save</button>
+                                  <button onClick={() => cancelEdit(idx)} className="btn-secondary btn-sm !py-0.5 !px-2 text-xs">Cancel</button>
+                                </div>
+                              ) : (
+                                <div className="flex items-center justify-center gap-1">
+                                  <button onClick={() => { setEditingSet(prev => new Set(Array.from(prev).concat(idx))); setSnapshots(prev => ({ ...prev, [idx]: { ...rows[idx] } })); }} className="btn-secondary btn-sm !py-0.5 !px-2 text-xs">Edit</button>
+                                  <button onClick={() => handleDelete(idx)} className="text-red-400 hover:text-red-600" title="Archive">
+                                    <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                                  </button>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex justify-end">
+                  <button onClick={outAddRow} className="btn-secondary btn-sm">+ Add Row</button>
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* ── Classic View — original simple outreach table ── */}
+          {tab === "classic" && (() => {
+            const CLASSIC_STAGES = ["Lead", "Contacted", "Interested", "Negotiating", "Onboarded", "Rejected"];
+            const classicStageBadge: Record<string, string> = {
+              Onboarded: "bg-green-100 text-green-700 border-green-300",
+              Rejected:  "bg-red-100 text-red-700 border-red-300",
+              Interested:"bg-blue-100 text-blue-700 border-blue-300",
+              Negotiating:"bg-amber-100 text-amber-700 border-amber-300",
+              Contacted: "bg-sky-100 text-sky-700 border-sky-300",
+              Lead:      "bg-gray-100 text-gray-600 border-gray-300",
+            };
+            const priBadge: Record<string, string> = {
+              High:   "bg-red-100 text-red-700",
+              Medium: "bg-amber-100 text-amber-700",
+              Low:    "bg-gray-100 text-gray-600",
+            };
+
+            const clsFiltered = rows.filter(r => {
+              if (!r.id) return false;
+              const q = clsSearch.toLowerCase();
+              if (q && !r.companyName.toLowerCase().includes(q) && !r.contactName.toLowerCase().includes(q) && !r.emailId.toLowerCase().includes(q)) return false;
+              if (clsStage && r.stage !== clsStage) return false;
+              if (clsPri   && r.priority !== clsPri) return false;
+              return true;
+            });
+
+            return (
+              <div className="space-y-4">
+                {/* Stage summary pills */}
+                <div className="flex flex-wrap gap-2">
+                  {CLASSIC_STAGES.map(s => {
+                    const count = rows.filter(r => r.stage === s).length;
+                    return (
+                      <button key={s} onClick={() => setClsStage(clsStage === s ? "" : s)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all
+                          ${classicStageBadge[s] ?? "bg-gray-100 text-gray-600 border-gray-300"}
+                          ${clsStage === s ? "ring-2 ring-offset-1 ring-blue-400" : ""}`}>
+                        {s} <span className="font-bold">{count}</span>
+                      </button>
+                    );
+                  })}
+                  {/* any other stages not in classic list */}
+                  {ALL_STAGES.filter(s => !CLASSIC_STAGES.includes(s)).map(s => {
+                    const count = rows.filter(r => r.stage === s).length;
+                    if (!count) return null;
+                    return (
+                      <button key={s} onClick={() => setClsStage(clsStage === s ? "" : s)}
+                        className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border transition-all
+                          ${STAGE_COLOR[s] ?? "bg-gray-100 text-gray-600 border-gray-300"}
+                          ${clsStage === s ? "ring-2 ring-offset-1 ring-blue-400" : ""}`}>
+                        {s} <span className="font-bold">{count}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* Filters */}
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input className="input w-56" placeholder="Search company / contact / email…"
+                    value={clsSearch} onChange={e => setClsSearch(e.target.value)} />
+                  <select className="select w-44" value={clsStage} onChange={e => setClsStage(e.target.value)}>
+                    <option value="">All Stages</option>
+                    {[...CLASSIC_STAGES, ...ALL_STAGES.filter(s => !CLASSIC_STAGES.includes(s))].map(s => (
+                      <option key={s}>{s}</option>
+                    ))}
+                  </select>
+                  <select className="select w-28" value={clsPri} onChange={e => setClsPri(e.target.value)}>
+                    <option value="">Priority</option>
+                    {PRIORITIES.filter(Boolean).map(p => <option key={p}>{p}</option>)}
+                  </select>
+                  <span className="text-xs text-gray-400 ml-2">{clsFiltered.length} publishers</span>
+                </div>
+
+                {/* Table */}
+                <div className="card overflow-x-auto">
+                  <table className="w-full text-xs border-collapse" style={{ minWidth: "1100px" }}>
+                    <thead>
+                      <tr className="bg-gray-50 border-b border-gray-200 text-left">
+                        {["#", "Company", "Contact", "Email", "Phone", "Stage", "Priority", "Follow-up", "Last Contact", "Notes", "Added By"].map(h => (
+                          <th key={h} className="px-3 py-2.5 text-gray-500 font-medium border-r border-gray-200 whitespace-nowrap">{h}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {clsFiltered.length === 0 ? (
+                        <tr><td colSpan={11} className="text-center py-10 text-gray-400">No results</td></tr>
+                      ) : clsFiltered.map((r, di) => (
+                        <tr key={r.id} className={`border-b border-gray-100 ${di % 2 === 0 ? "bg-white" : "bg-gray-50/40"} hover:bg-blue-50/20 transition-colors`}>
+                          <td className="px-3 py-2 text-gray-300 border-r border-gray-100 font-mono text-[10px] whitespace-nowrap">{di + 1}</td>
+                          <td className="px-3 py-2 font-medium text-gray-800 border-r border-gray-100 min-w-[160px]">
+                            {r.companyName}
+                            {r.city && <span className="ml-1.5 text-[10px] text-gray-400">📍{r.city}</span>}
+                          </td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[130px]">{r.contactName || <span className="text-gray-300">—</span>}</td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[170px]">
+                            {r.emailId
+                              ? <a href={`mailto:${r.emailId}`} className="text-blue-600 hover:underline">{r.emailId}</a>
+                              : <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[120px]">{r.phoneNumber || <span className="text-gray-300">—</span>}</td>
+                          <td className="px-3 py-2 border-r border-gray-100 min-w-[130px]">
+                            {r.stage
+                              ? <span className={`text-[10px] px-2 py-0.5 rounded-full border font-medium ${classicStageBadge[r.stage] ?? STAGE_COLOR[r.stage] ?? "bg-gray-100 text-gray-600 border-gray-300"}`}>{r.stage}</span>
+                              : <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-3 py-2 border-r border-gray-100 min-w-[90px]">
+                            {r.priority
+                              ? <span className={`text-[10px] px-1.5 py-0.5 rounded-full font-medium ${priBadge[r.priority] ?? "bg-gray-100 text-gray-600"}`}>{r.priority}</span>
+                              : <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[110px] whitespace-nowrap">
+                            {r.followUpDate ? new Date(r.followUpDate).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[110px] whitespace-nowrap">
+                            {r.lastContact ? new Date(r.lastContact).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "2-digit" }) : <span className="text-gray-300">—</span>}
+                          </td>
+                          <td className="px-3 py-2 text-gray-600 border-r border-gray-100 min-w-[200px] max-w-[280px] truncate" title={r.notes}>{r.notes || <span className="text-gray-300">—</span>}</td>
+                          <td className="px-3 py-2 text-gray-400 min-w-[100px]">{r.addedBy || <span className="text-gray-300">—</span>}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })()}
 
           {tab === "templates" && <TemplatesTab publishers={rows.filter(r => r.id)} />}
           {tab === "dashboard" && <DashboardTab publishers={rows.filter(r => r.id)} />}

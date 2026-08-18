@@ -2,6 +2,12 @@ import "server-only";
 import nodemailer from "nodemailer";
 import { prisma } from "@/lib/db";
 
+export interface EmailAttachment {
+  filename: string;
+  content: string; // base64
+  contentType: string;
+}
+
 export interface SendEmailOptions {
   to: string | string[];
   cc?: string | string[];
@@ -9,6 +15,7 @@ export interface SendEmailOptions {
   subject: string;
   html: string;
   from?: string;
+  attachments?: EmailAttachment[];
 }
 
 const SETTING_KEYS = ["smtp_host", "smtp_port", "smtp_user", "smtp_pass", "smtp_from", "email_cc"] as const;
@@ -48,6 +55,11 @@ export async function sendEmail(opts: SendEmailOptions) {
     bcc: bccStr,
     subject: opts.subject,
     html: opts.html,
+    attachments: opts.attachments?.map((a) => ({
+      filename: a.filename,
+      content: Buffer.from(a.content, "base64"),
+      contentType: a.contentType,
+    })),
   });
 }
 
