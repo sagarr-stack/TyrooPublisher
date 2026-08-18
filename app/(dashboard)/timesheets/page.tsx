@@ -199,6 +199,8 @@ function lastFullWeekWindow(destDate: string): { start: string; end: string } {
 
 // ─── Portal Dropdown ──────────────────────────────────────────────────────────
 
+const DROPDOWN_MAX_HEIGHT = 240; // matches max-h-60 on the portal-rendered menu
+
 function CreatableSelect({ options, value, onChange, placeholder, onAddNew, type, disabled, autoFocusTrigger }: {
   options: { id: string; value: string }[]; value: string; onChange: (v: string) => void;
   placeholder?: string; onAddNew: (type: string, value: string) => Promise<void>; type: string; disabled?: boolean;
@@ -219,7 +221,11 @@ function CreatableSelect({ options, value, onChange, placeholder, onAddNew, type
     if (disabled) return;
     if (triggerRef.current) {
       const r = triggerRef.current.getBoundingClientRect();
-      setPos({ top: r.bottom + 2, left: r.left, width: Math.max(r.width, 200) });
+      const spaceBelow = window.innerHeight - r.bottom;
+      // DROPDOWN_MAX_HEIGHT mirrors the menu's max-h-60 (240px) class below.
+      const openUpward = spaceBelow < DROPDOWN_MAX_HEIGHT && r.top > spaceBelow;
+      const top = openUpward ? Math.max(8, r.top - DROPDOWN_MAX_HEIGHT - 2) : r.bottom + 2;
+      setPos({ top, left: r.left, width: Math.max(r.width, 200) });
     }
     setOpen(true);
   }
