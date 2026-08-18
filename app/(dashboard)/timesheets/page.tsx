@@ -1019,6 +1019,15 @@ function DailyEntryView({ users, dropdowns, onAddNew, onUsersReload }: {
   const [calendarStatusMsg, setCalendarStatusMsg] = useState<string | null>(null);
   const [showCopyModal, setShowCopyModal] = useState(false);
 
+  // useSession() resolves asynchronously — session.user.id isn't available
+  // yet on first mount, so the useState initializer above locks in "". Sync
+  // it once the session loads, but only if nothing's been picked yet (don't
+  // clobber a deliberate UserSelector choice).
+  useEffect(() => {
+    if (session?.user?.id && !selectedUser) setSelectedUser(session.user.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]);
+
   const day = useDayState(selectedUser, selectedDate);
 
   // Land back here after the Google Calendar OAuth consent redirect.
@@ -1172,6 +1181,11 @@ function MonthlyView({ users, dropdowns, onAddNew, onUsersReload }: {
   const [importMsg, setImportMsg] = useState("");
   const [showCopyModal, setShowCopyModal] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (session?.user?.id && !selectedUser) setSelectedUser(session.user.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]);
 
   const day = useDayState(selectedUser, selectedDate || "");
 
@@ -2185,6 +2199,11 @@ function DashboardView({ users, perfView, setPerfView }: { users: UserRef[]; per
   const [selectedMonth, setSelectedMonth] = useState(currentMonthStr());
   const [data, setData] = useState<MonthSummary | MonthSummary[] | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (session?.user?.id && !selectedUser) setSelectedUser(session.user.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session?.user?.id]);
 
   const load = useCallback(async () => {
     setLoading(true);
